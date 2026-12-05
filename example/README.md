@@ -4,10 +4,10 @@
 
 ## Running
 
-The example uses version `0.1.0-SNAPSHOT` of the libraries and the plugin, published with `publishLocal` from the root build. Run the following in the root first.
+The example builds with sbt 2.x. It uses version `0.1.0-SNAPSHOT` of the libraries and the plugin, published with `publishLocal` from the root build. Run the following in the root first.
 
 ```sh
-sbt 'set ThisBuild / version := "0.1.0-SNAPSHOT"' publishLocal
+sbt 'set ThisBuild / version := "0.1.0-SNAPSHOT"; publishLocal'
 ```
 
 To use another version, pass it with `sbt -DwasmIsolated.version=<version>`.

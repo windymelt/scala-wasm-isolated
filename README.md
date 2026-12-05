@@ -22,9 +22,9 @@ scala-wasm-isolated consists of the following artifacts.
 
 | Artifact | Target | Contents |
 |---|---|---|
-| `dev.capslock %% scala-wasm-isolated-core` | JVM, Scala 3 (3.3 or later) | The `wasmIsolated` macro and the runtime that runs `main.wasm` on GraalWasm. |
+| `dev.capslock %% scala-wasm-isolated-core` | JVM, Scala 3 (3.3.9 or later) | The `wasmIsolated` macro and the runtime that runs `main.wasm` on GraalWasm. |
 | `dev.capslock %%% scala-wasm-isolated-exports` | Scala.js, Scala 2.13 | `@WasmExport` entry points for passing arrays from the JVM to Wasm. |
-| `dev.capslock % sbt-scala-wasm-isolated` | sbt 1.x | An sbt plugin that adds derived projects that link the blocks into `main.wasm`. |
+| `dev.capslock % sbt-scala-wasm-isolated` | sbt 1.x (1.9.0 or later) and sbt 2.x | An sbt plugin that adds derived projects that link the blocks into `main.wasm`. |
 
 Usually you add only the sbt plugin. The plugin adds the other two artifacts and sbt-scalajs 1.23.0 as dependencies.
 
@@ -76,11 +76,11 @@ The plugin defines the following settings.
 
 ## Development
 
-The root build compiles the libraries and the plugin. `plugin/scripted` runs `publishLocal` for `core` and `exports`, then runs blocks in the test build under `sbt-plugin/src/sbt-test/`.
+The root build uses sbt 2.x. It compiles the libraries and the plugin, which it cross-builds for sbt 2.x (the project `plugin`, Scala 3) and sbt 1.x (the project `plugin2_12`, Scala 2.12). The scripted tests run `publishLocal` for `core` and `exports`, then run blocks in the test build under `sbt-plugin/src/sbt-test/`. `plugin/scripted` runs the test build on sbt 2.1.2, and `plugin2_12/scripted` runs it on sbt 1.11.7.
 
 ```sh
 sbt compile
-sbt plugin/scripted
+sbt "plugin/scripted; plugin2_12/scripted"
 ```
 
 [scruff](https://github.com/eed3si9n/scruff) formats and lints the Scala sources, including those under `example/`. scalafix organizes the imports of the root build. CI fails if either one would change a file.
@@ -90,7 +90,7 @@ scruff format && sbt scalafixAll                           # rewrite the files
 scruff format --check && scruff check && sbt 'scalafixAll --check'
 ```
 
-CI (`.github/workflows/ci.yml`) runs these checks, then `sbt compile plugin/scripted` on JDK 21 and JDK 25.
+CI (`.github/workflows/ci.yml`) runs these checks, then compiles and runs both scripted tests on JDK 21 and JDK 25.
 
 sbt-dynver derives the version from git tags. On a push to `main`, sbt-ci-release publishes a snapshot. On a push of a signed tag starting with `v`, it publishes that version to Maven Central (Central Portal). Publishing requires the CI secrets `PGP_PASSPHRASE`, `PGP_SECRET`, `SONATYPE_USERNAME` and `SONATYPE_PASSWORD`.
 
