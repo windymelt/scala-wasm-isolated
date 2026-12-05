@@ -1,0 +1,9 @@
+version = "0.4.4"
+# Compiled by both core (Scala 3, JVM) and exports (Scala 2.13, Scala.js), so written in the syntax both accept
+dialect = "scala213"
+max-column = 120
+
+exclude-paths = [
+  "glob:**/src/sbt-test/**",
+  "glob:**/target/**",
+]
