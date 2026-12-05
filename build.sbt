@@ -66,9 +66,17 @@ lazy val core = project
     packingSources,
     libraryDependencies ++= Seq(
       "org.graalvm.polyglot" % "polyglot" % graalVersion,
-      ("org.graalvm.polyglot" % "wasm" % graalVersion).pomOnly(),
-      // Required for SandboxPolicy.UNTRUSTED (runs on a separate heap, with JIT compilation)
-      ("org.graalvm.polyglot" % "wasm-isolate-community" % graalVersion).pomOnly(),
+      // GraalWasm itself. These are the jars that the POM-only artifacts org.graalvm.polyglot:wasm and
+      // wasm-isolate-community list. sbt writes POM-only dependencies into <dependencyManagement> of the
+      // published POM, so users would not get them; depend on the jars directly instead.
+      "org.graalvm.wasm" % "wasm-language" % graalVersion,
+      "org.graalvm.truffle" % "truffle-runtime" % graalVersion,
+      // Native images of GraalWasm, required for a separate heap (SandboxPolicy.ISOLATED and UNTRUSTED).
+      // GraalVM loads the one for the platform it runs on
+      "org.graalvm.wasm" % "wasm-isolate-linux-amd64-community" % graalVersion,
+      "org.graalvm.wasm" % "wasm-isolate-linux-aarch64-community" % graalVersion,
+      "org.graalvm.wasm" % "wasm-isolate-darwin-aarch64-community" % graalVersion,
+      "org.graalvm.wasm" % "wasm-isolate-windows-amd64-community" % graalVersion,
       // Values that are neither numbers nor arrays of numbers cross the boundary as CBOR bytes
       "io.bullet" %% "borer-core" % borerVersion,
       "org.scalameta" %% "munit-scalacheck" % "1.3.1" % Test,
