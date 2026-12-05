@@ -9,9 +9,14 @@
 inThisBuild(List(
   organization := "dev.capslock",
   homepage := Some(url("https://github.com/windymelt/scala-wasm-isolated")),
-  licenses := List("BSD-3-Clause" -> url("https://opensource.org/license/bsd-3-clause")),
+  licenses := List("BSD-3-Clause" -> url("https://spdx.org/licenses/BSD-3-Clause.html")),
   developers := List(Developer("windymelt", "Windymelt", "windymelt@capslock.dev", url("https://github.com/windymelt"))),
-  scmInfo := Some(ScmInfo(url("https://github.com/windymelt/scala-wasm-isolated"), "scm:git@github.com:windymelt/scala-wasm-isolated.git")),
+  scmInfo := Some(ScmInfo(
+    url("https://github.com/windymelt/scala-wasm-isolated"),
+    "scm:git:https://github.com/windymelt/scala-wasm-isolated.git",
+    Some("scm:git:git@github.com:windymelt/scala-wasm-isolated.git"),
+  )),
+  versionScheme := Some("early-semver"),
 ))
 
 /** Scala 3 version for compiling core. Compiling with the LTS lets users on any Scala 3 from the LTS onward use it */
