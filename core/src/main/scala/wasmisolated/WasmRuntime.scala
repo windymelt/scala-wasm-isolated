@@ -26,14 +26,18 @@ object WasmRuntime:
    *  A single Engine shared by the contexts lets them reuse the compiled code and the separate heap.
    */
   private val policy = SandboxPolicy.valueOf(sys.props.getOrElse("wasmIsolated.policy", "ISOLATED"))
+  /** ISOLATED and UNTRUSTED run the guest on a separate heap (a polyglot isolate) */
+  private val isolatedHeap = policy == SandboxPolicy.ISOLATED || policy == SandboxPolicy.UNTRUSTED
 
-  private lazy val engine: Engine = Engine
-    .newBuilder("wasm")
-    .sandbox(policy)
-    .out(OutputStream.nullOutputStream())
-    .err(OutputStream.nullOutputStream())
-    .option("engine.MaxIsolateMemory", "512MB")
-    .build()
+  private lazy val engine: Engine =
+    val b = Engine
+      .newBuilder("wasm")
+      .sandbox(policy)
+      .out(OutputStream.nullOutputStream())
+      .err(OutputStream.nullOutputStream())
+    // engine.MaxIsolateMemory is valid only with a separate heap
+    if isolatedHeap then b.option("engine.MaxIsolateMemory", "512MB")
+    b.build()
 
   /** Timer that stops blocks running past their timeout */
   private val watchdog = Executors.newSingleThreadScheduledExecutor: r =>
