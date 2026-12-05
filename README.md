@@ -4,7 +4,7 @@ scala-wasm-isolated provides `wasmIsolated`, a macro that compiles a Scala 3 blo
 You can put time and memory limits on each run of a block. scala-wasm-isolated stops only the block that exceeds its limits, and the JVM keeps running.
 
 ```scala
-import wasmisolated.*
+import dev.capslock.wasmisolated.*
 import scala.concurrent.duration.*
 
 given Limits = Limits(timeout = 500.millis, maxHeap = "32MB")
@@ -100,12 +100,12 @@ Tested on JDK 21 and JDK 24.0.1. A GraalVM JDK is not required; GraalWasm comes 
 
 | Stage | Who | What |
 |---|---|---|
-| Compile time | The macro (`core/src/main/scala/wasmisolated/wasmIsolated.scala`) | Inspects the variables the block uses from outside. It reports errors for values other than numbers, arrays of numbers and values whose types have a borer Encoder and Decoder, and for outer methods, `this`, assignments to outer variables and updates to elements of outer arrays. It writes two sources and replaces the block with a call to `WasmRuntime.call("blk_<hash>", limits, n)`. |
+| Compile time | The macro (`core/src/main/scala/dev/capslock/wasmisolated/wasmIsolated.scala`) | Inspects the variables the block uses from outside. It reports errors for values other than numbers, arrays of numbers and values whose types have a borer Encoder and Decoder, and for outer methods, `this`, assignments to outer variables and updates to elements of outer arrays. It writes two sources and replaces the block with a call to `WasmRuntime.call("blk_<hash>", limits, n)`. |
 | Build (1) | The `<app>-wasm-blocks` project added by the plugin (Scala.js 1.23.0, Scala 3.7.4) | Compiles the sources in `<app>/target/wasm-blocks/blocks/`, where each block is a Scala 3 function such as `def run(n: Long): Long`. |
 | Build (2) | The `<app>-wasm-exports` project added by the plugin (Scala.js 1.23.0, Scala 2.13.18, `-Ytasty-reader`) | Compiles the entry points in `<app>/target/wasm-blocks/exports/`, which only call (1) and carry `@WasmExport`, and links them into `main.wasm` with `ModuleKind.WasmModule`. The plugin puts it at `wasm-isolated/main.wasm` in the resources of `<app>`. |
 | Run time | `WasmRuntime` (GraalVM Polyglot 25.6.5.1) | Runs `main.wasm` on a separate heap (`SandboxPolicy.ISOLATED`). It stops timeouts with `Context.interrupt` and memory exhaustion with `sandbox.MaxHeapMemory`. It discards a stopped instance and creates a new one. |
 
-For arrays, `WasmRuntime` first has Wasm create an array with `wasmIsolated_alloc_Int` and friends in `exports/src/main/scala/wasmisolated/exports/Alloc.scala`, writes the elements, and then passes it as an argument, because GraalWasm cannot take a JVM `int[]` directly. It copies a returned Wasm array into a JVM array with `Value.as(int[].class)`. To the user, it looks like passing and receiving an ordinary `Array[Int]`.
+For arrays, `WasmRuntime` first has Wasm create an array with `wasmIsolated_alloc_Int` and friends in `exports/src/main/scala/dev/capslock/wasmisolated/exports/Alloc.scala`, writes the elements, and then passes it as an argument, because GraalWasm cannot take a JVM `int[]` directly. It copies a returned Wasm array into a JVM array with `Value.as(int[].class)`. To the user, it looks like passing and receiving an ordinary `Array[Int]`.
 
 ```scala
 def evens(xs: Array[Int]): Array[Int] =
@@ -165,7 +165,7 @@ object Blk_1a33082bde25:
 // exports/blk_1a33082bde25.scala (Scala 2.13)
 object Blk_1a33082bde25 {
   @WasmExport("blk_1a33082bde25")
-  def run(n: Long): Long = wasmisolated.blocks.Blk_1a33082bde25.run(n)
+  def run(n: Long): Long = dev.capslock.wasmisolated.blocks.Blk_1a33082bde25.run(n)
 }
 ```
 

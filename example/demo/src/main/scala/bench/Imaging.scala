@@ -1,7 +1,7 @@
 package bench
 
 import scala.concurrent.duration.*
-import wasmisolated.*
+import dev.capslock.wasmisolated.*
 import imaging.*
 
 // Runs the image processing (shared/src/main/scala/imaging) isolated with wasmIsolated

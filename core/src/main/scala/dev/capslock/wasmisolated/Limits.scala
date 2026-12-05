@@ -1,4 +1,4 @@
-package wasmisolated
+package dev.capslock.wasmisolated
 
 import scala.concurrent.duration.*
 

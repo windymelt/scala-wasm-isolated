@@ -1,4 +1,4 @@
-package wasmisolated.sbtplugin
+package dev.capslock.wasmisolated.sbtplugin
 
 import org.scalajs.linker.interface.ModuleKind
 import org.scalajs.sbtplugin.ScalaJSPlugin

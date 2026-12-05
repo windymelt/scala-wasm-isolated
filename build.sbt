@@ -114,9 +114,9 @@ lazy val plugin = projectMatrix.in(file("sbt-plugin"))
     }),
     // Embed at build time the versions of the dependencies that the plugin adds to the user's project
     Compile / sourceGenerators += Def.task {
-      val file = (Compile / sourceManaged).value / "wasmisolated" / "sbtplugin" / "BuildInfo.scala"
+      val file = (Compile / sourceManaged).value / "dev" / "capslock" / "wasmisolated" / "sbtplugin" / "BuildInfo.scala"
       IO.write(file,
-        s"""|package wasmisolated.sbtplugin
+        s"""|package dev.capslock.wasmisolated.sbtplugin
             |
             |private[sbtplugin] object BuildInfo {
             |  val organization = "${organization.value}"

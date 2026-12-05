@@ -1,4 +1,4 @@
-package wasmisolated
+package dev.capslock.wasmisolated
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Files
@@ -194,7 +194,7 @@ private object WasmIsolatedMacro:
     val origin = s"${term.pos.sourceFile.name}:${term.pos.startLine + 1}"
     val block =
       s"""|// Generated from wasmIsolated at $origin. Do not edit.
-          |package wasmisolated.blocks
+          |package dev.capslock.wasmisolated.blocks
           |
           |object $obj:
           |  def run(${wasmParams.mkString(", ")}): $wasmResult = {
@@ -203,13 +203,13 @@ private object WasmIsolatedMacro:
           |""".stripMargin
     val exportSrc =
       s"""|// Generated from wasmIsolated at $origin. Do not edit.
-          |package wasmisolated.exports
+          |package dev.capslock.wasmisolated.exports
           |
           |import scala.scalajs.wasm.annotation.WasmExport
           |
           |object $obj {
           |  @WasmExport("$name")
-          |  def run(${wasmParams.mkString(", ")}): $wasmResult = wasmisolated.blocks.$obj.run(${captured.keys.map(wasmName).mkString(", ")})
+          |  def run(${wasmParams.mkString(", ")}): $wasmResult = dev.capslock.wasmisolated.blocks.$obj.run(${captured.keys.map(wasmName).mkString(", ")})
           |}
           |""".stripMargin
 

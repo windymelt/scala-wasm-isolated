@@ -1,6 +1,6 @@
 package bench
 
-import wasmisolated.*
+import dev.capslock.wasmisolated.*
 
 /** Checks that Scala 3 syntax works inside blocks (sbt "demo/runMain bench.syntax") */
 def shapes(scale: Double): Double =

@@ -1,7 +1,7 @@
 package bench
 
 import scala.compiletime.testing.typeCheckErrors
-import wasmisolated.*
+import dev.capslock.wasmisolated.*
 
 def helper(x: Int): Int = x + 1
 
