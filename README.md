@@ -83,7 +83,16 @@ sbt compile
 sbt plugin/scripted
 ```
 
-sbt-dynver derives the version from git tags. On a push of a tag starting with `v`, sbt-ci-release publishes to Maven Central (Central Portal). Publishing requires the CI secrets `PGP_PASSPHRASE`, `PGP_SECRET`, `SONATYPE_USERNAME` and `SONATYPE_PASSWORD`.
+[scruff](https://github.com/eed3si9n/scruff) formats and lints the Scala sources, including those under `example/`. scalafix organizes the imports of the root build. CI fails if either one would change a file.
+
+```sh
+scruff format && sbt scalafixAll                           # rewrite the files
+scruff format --check && scruff check && sbt 'scalafixAll --check'
+```
+
+CI (`.github/workflows/ci.yml`) runs these checks, then `sbt compile plugin/scripted` on JDK 21 and JDK 25.
+
+sbt-dynver derives the version from git tags. On a push to `main`, sbt-ci-release publishes a snapshot. On a push of a signed tag starting with `v`, it publishes that version to Maven Central (Central Portal). Publishing requires the CI secrets `PGP_PASSPHRASE`, `PGP_SECRET`, `SONATYPE_USERNAME` and `SONATYPE_PASSWORD`.
 
 Tested on JDK 21 and JDK 24.0.1. A GraalVM JDK is not required; GraalWasm comes in as a Maven dependency.
 
