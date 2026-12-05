@@ -1,0 +1,49 @@
+# sbt-ci-release の雛形 (https://github.com/sbt/sbt-ci-release) をもとにしたワークフロー
+#
+#   main への push: テストのあと、スナップショットを公開する
+#   v で始まるタグの push: テストのあと、そのバージョンを Maven Central に公開する
+#   pull request: テストのみ
+name: Release
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: sbt
+      - uses: sbt/setup-sbt@v1
+      # plugin/scripted は core と exports を publishLocal してから、テスト用のビルドでブロックを実行する
+      - run: sbt compile plugin/scripted
+  publish:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: sbt
+      - uses: sbt/setup-sbt@v1
+      - run: sbt ci-release
+        env:
+          # プロジェクトごとに Scala のバージョンが 1 つずつ決まっているので、+ でクロスビルドしない
+          CI_RELEASE: publishSigned
+          CI_SNAPSHOT_RELEASE: publish
+          PGP_PASSPHRASE: ${{ secrets.PGP_PASSPHRASE }}
+          PGP_SECRET: ${{ secrets.PGP_SECRET }}
+          SONATYPE_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}
+          SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME }}
