@@ -1,7 +1,7 @@
-# wasm-isolated
+# scala-wasm-isolated
 
-wasm-isolated は、Scala 3 のブロックをコンパイル時に WebAssembly にし、実行時に JVM のヒープとは別の箱 (GraalWasm) で動かすマクロ `wasmIsolated` を提供する。
-利用者は、ブロック 1 回あたりの時間とメモリに上限を付けられる。wasm-isolated は、上限を超えたブロックのみを止め、JVM はそのまま動き続ける。
+scala-wasm-isolated は、Scala 3 のブロックをコンパイル時に WebAssembly にし、実行時に JVM のヒープとは別の箱 (GraalWasm) で動かすマクロ `wasmIsolated` を提供する。
+利用者は、ブロック 1 回あたりの時間とメモリに上限を付けられる。scala-wasm-isolated は、上限を超えたブロックのみを止め、JVM はそのまま動き続ける。
 
 ```scala
 import wasmisolated.*
@@ -18,13 +18,13 @@ val r = wasmIsolated {
 
 ## 構成
 
-wasm-isolated は、次の artifact からなる。
+scala-wasm-isolated は、次の artifact からなる。
 
 | artifact | 対象 | 内容 |
 |---|---|---|
-| `dev.capslock %% wasm-isolated-core` | JVM、Scala 3 (3.3 以降) | `wasmIsolated` マクロと、`main.wasm` を GraalWasm で動かす実行時ライブラリ。 |
-| `dev.capslock %%% wasm-isolated-exports` | Scala.js、Scala 2.13 | JVM から Wasm に配列を渡すための `@WasmExport` の窓口。 |
-| `dev.capslock % sbt-wasm-isolated` | sbt 1.x | ブロックを `main.wasm` にリンクする派生プロジェクトを足す sbt プラグイン。 |
+| `dev.capslock %% scala-wasm-isolated-core` | JVM、Scala 3 (3.3 以降) | `wasmIsolated` マクロと、`main.wasm` を GraalWasm で動かす実行時ライブラリ。 |
+| `dev.capslock %%% scala-wasm-isolated-exports` | Scala.js、Scala 2.13 | JVM から Wasm に配列を渡すための `@WasmExport` の窓口。 |
+| `dev.capslock % sbt-scala-wasm-isolated` | sbt 1.x | ブロックを `main.wasm` にリンクする派生プロジェクトを足す sbt プラグイン。 |
 
 利用者は、通常は sbt プラグインのみを追加する。プラグインは、ほかの 2 つの artifact と sbt-scalajs 1.23.0 を依存に加える。
 
@@ -33,7 +33,7 @@ wasm-isolated は、次の artifact からなる。
 利用者は、`project/plugins.sbt` にプラグインを追加する。
 
 ```scala
-addSbtPlugin("dev.capslock" % "sbt-wasm-isolated" % "<バージョン>")
+addSbtPlugin("dev.capslock" % "sbt-scala-wasm-isolated" % "<バージョン>")
 ```
 
 利用者は、`wasmIsolated` を使うプロジェクトで `WasmIsolatedPlugin` を有効にする。
@@ -52,7 +52,7 @@ lazy val app = project
 
 プラグインは、有効にしたプロジェクト (以下 `<app>`) に対して、次の処理を行う。
 
-- `<app>` の依存に `wasm-isolated-core` を加える。
+- `<app>` の依存に `scala-wasm-isolated-core` を加える。
 - 派生プロジェクト `<app>-wasm-blocks` と `<app>-wasm-exports` を足す。派生プロジェクトの base directory は、`<app>/target/wasm-isolated/` の下に置く。
 - `<app>-wasm-exports` がリンクした `main.wasm` を、`<app>` のクラスパスの `wasm-isolated/main.wasm` に置く。
 
@@ -72,7 +72,7 @@ lazy val app = project
 
 ## 利用例
 
-`example/` は、wasm-isolated を使うアプリの例 (別のビルド) である。動かしかたと実測の結果は、[example/README.md](example/README.md) に記録した。
+`example/` は、scala-wasm-isolated を使うアプリの例 (別のビルド) である。動かしかたと実測の結果は、[example/README.md](example/README.md) に記録した。
 
 ## 開発
 

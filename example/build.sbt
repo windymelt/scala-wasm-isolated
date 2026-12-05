@@ -3,7 +3,7 @@
 //   demo (Scala 3, JVM) ─ wasmIsolated { ... } を使う
 //   shared              ─ JVM と Wasm の両方でコンパイルするソース (ブロックとやりとりする case class や、ブロックから呼ぶ画像処理)
 //
-// sbt-wasm-isolated が、ブロックを main.wasm にリンクする demo-wasm-blocks と demo-wasm-exports を足す。
+// sbt-scala-wasm-isolated が、ブロックを main.wasm にリンクする demo-wasm-blocks と demo-wasm-exports を足す。
 
 ThisBuild / scalaVersion := "3.10.1"
 

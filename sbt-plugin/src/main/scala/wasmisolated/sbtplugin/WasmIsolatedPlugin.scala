@@ -15,7 +15,7 @@ import org.scalajs.sbtplugin.ScalaJSPlugin.autoImport._
  *   - app-wasm-blocks  (Scala.js、Scala 3): マクロが書き出したブロックを Scala 3 のままコンパイルする
  *   - app-wasm-exports (Scala.js、Scala 2.13): ブロックを @WasmExport で外に出す窓口をコンパイルし、main.wasm にリンクする
  *
- * app には wasm-isolated-core を依存に足し、リンクした main.wasm をクラスパスの wasm-isolated/main.wasm に置く。
+ * app には scala-wasm-isolated-core を依存に足し、リンクした main.wasm をクラスパスの wasm-isolated/main.wasm に置く。
  */
 object WasmIsolatedPlugin extends AutoPlugin {
   override def requires = plugins.JvmPlugin
@@ -36,7 +36,7 @@ object WasmIsolatedPlugin extends AutoPlugin {
   def exportsProjectId(appId: String): String = s"$appId-wasm-exports"
 
   override def projectSettings: Seq[Setting[_]] = Seq(
-    libraryDependencies += BuildInfo.organization %% "wasm-isolated-core" % BuildInfo.version,
+    libraryDependencies += BuildInfo.organization %% "scala-wasm-isolated-core" % BuildInfo.version,
     wasmIsolatedSharedSourceDirectories := Nil,
     wasmIsolatedScalaVersion := BuildInfo.blocksScalaVersion,
     wasmIsolatedLibraryDependencies := Seq(
@@ -90,7 +90,7 @@ object WasmIsolatedPlugin extends AutoPlugin {
       .settings(
         scalaVersion := BuildInfo.exportsScalaVersion,
         scalacOptions += "-Ytasty-reader", // Scala 3 でコンパイルしたブロックを読む
-        libraryDependencies += (BuildInfo.organization % "wasm-isolated-exports" % BuildInfo.version)
+        libraryDependencies += (BuildInfo.organization % "scala-wasm-isolated-exports" % BuildInfo.version)
           .cross(ScalaJSCrossVersion.binary),
         scalaJSLinkerConfig ~= (_.withESFeatures(_.withUseWebAssembly(true)).withModuleKind(ModuleKind.WasmModule)),
         Compile / sourceGenerators += Def.task {

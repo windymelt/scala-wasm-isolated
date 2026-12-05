@@ -27,14 +27,14 @@ val borerVersion = "1.19.0"
 lazy val root = project.in(file("."))
   .aggregate(core, exports, plugin)
   .settings(
-    name := "wasm-isolated-root",
+    name := "scala-wasm-isolated-root",
     publish / skip := true,
   )
 
 /** マクロと実行時ライブラリ */
 lazy val core = project
   .settings(
-    name := "wasm-isolated-core",
+    name := "scala-wasm-isolated-core",
     scalaVersion := scala3Lts,
     libraryDependencies ++= Seq(
       "org.graalvm.polyglot" % "polyglot" % graalVersion,
@@ -50,7 +50,7 @@ lazy val core = project
 lazy val exports = project
   .enablePlugins(ScalaJSPlugin)
   .settings(
-    name := "wasm-isolated-exports",
+    name := "scala-wasm-isolated-exports",
     scalaVersion := scala213,
   )
 
@@ -58,7 +58,7 @@ lazy val exports = project
 lazy val plugin = project.in(file("sbt-plugin"))
   .enablePlugins(SbtPlugin)
   .settings(
-    name := "sbt-wasm-isolated",
+    name := "sbt-scala-wasm-isolated",
     addSbtPlugin("org.scala-js" % "sbt-scalajs" % "1.23.0"),
     // プラグインが利用者のプロジェクトに足す依存のバージョンを、ビルド時に埋め込む
     Compile / sourceGenerators += Def.task {
