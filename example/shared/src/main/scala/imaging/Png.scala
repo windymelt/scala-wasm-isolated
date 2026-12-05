@@ -1,10 +1,9 @@
 package imaging
 
-/**
- * Reads PNG (https://www.w3.org/TR/png-3/).
- * Supported: non-interlaced images of every color type (gray, RGB, palette, gray with alpha, RGBA),
- * with bit depths 1/2/4/8 for gray and palette, and 8 and 16 for the others (16-bit samples use only the upper 8 bits).
- * The tRNS chunk is read only for palette images
+/** Reads PNG (https://www.w3.org/TR/png-3/).
+ *  Supported: non-interlaced images of every color type (gray, RGB, palette, gray with alpha, RGBA),
+ *  with bit depths 1/2/4/8 for gray and palette, and 8 and 16 for the others (16-bit samples use only the upper 8 bits).
+ *  The tRNS chunk is read only for palette images
  */
 object Png:
   private val Signature = Array[Byte](0x89.toByte, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a)
@@ -36,7 +35,7 @@ object Png:
     if !isPng(in) then throw DecodeError("Not PNG")
     var p = 8
     var w = 0L; var h = 0L; var depth = 0; var colorType = -1
-    var palette: Array[Int] = null // RGBA packed into one Int
+    var palette: Option[Array[Int]] = None // RGBA packed into one Int
     val idat = new java.io.ByteArrayOutputStream()
     var ended = false
     while !ended do
@@ -55,14 +54,22 @@ object Png:
           if in(data + 10) != 0 || in(data + 11) != 0 then throw DecodeError("Unknown compression or filter method")
           if in(data + 12) != 0 then throw DecodeError("Interlaced PNG is not supported")
         case "PLTE" =>
-          palette = Array.tabulate(n / 3)(i => ((in(data + i * 3) & 0xff) << 24) | ((in(data + i * 3 + 1) & 0xff) << 16) | ((in(data + i * 3 + 2) & 0xff) << 8) | 0xff)
-        case "tRNS" if colorType == 3 && palette != null =>
-          var i = 0
-          while i < n && i < palette.length do { palette(i) = (palette(i) & 0xffffff00) | (in(data + i) & 0xff); i += 1 }
+          palette = Some(Array.tabulate(n / 3): i =>
+            val q = data + i * 3
+            ((in(q) & 0xff) << 24) | ((in(q + 1) & 0xff) << 16) | ((in(q + 2) & 0xff) << 8) | 0xff
+          )
+        case "tRNS" if colorType == 3 =>
+          palette.foreach: pal =>
+            var i = 0
+            while i < n && i < pal.length do
+              pal(i) = (pal(i) & 0xffffff00) | (in(data + i) & 0xff)
+              i += 1
         case "IDAT" => idat.write(in, data, n)
         case "IEND" => ended = true
-        case _ => () // Skip the other chunks
+        case _      => () // Skip the other chunks
+      end match
       p = data + n + 4
+    end while
 
     val channels = colorType match
       case 0 => 1
@@ -76,7 +83,8 @@ object Png:
       case 3 => Set(1, 2, 4, 8)
       case _ => Set(8, 16)
     if !okDepth(depth) then throw DecodeError("Invalid combination of color type and bit depth")
-    if colorType == 3 && palette == null then throw DecodeError("Missing palette")
+    if colorType == 3 && palette.isEmpty then throw DecodeError("Missing palette")
+    val pal = palette.getOrElse(Array.emptyIntArray)
     if w == 0 || h == 0 || w * h * 4 > Int.MaxValue then throw DecodeError("Invalid width or height")
     val bitsPerPixel = channels * depth
     val rowBytes = ((w * bitsPerPixel + 7) / 8)
@@ -103,21 +111,37 @@ object Png:
           case 0 | 3 if depth < 8 =>
             val bit = x * depth
             val v = ((raw(row + bit / 8) & 0xff) >> (8 - depth - bit % 8)) & ((1 << depth) - 1)
-            if colorType == 3 then setPalette(out, o, palette, v)
-            else { val g = v * 255 / ((1 << depth) - 1); out(o) = g.toByte; out(o + 1) = g.toByte; out(o + 2) = g.toByte; out(o + 3) = 255.toByte }
-          case 3 => setPalette(out, o, palette, raw(row + x) & 0xff)
-          case 0 => val g = sample(0); out(o) = g.toByte; out(o + 1) = g.toByte; out(o + 2) = g.toByte; out(o + 3) = 255.toByte
-          case 4 => val g = sample(0); out(o) = g.toByte; out(o + 1) = g.toByte; out(o + 2) = g.toByte; out(o + 3) = sample(1).toByte
-          case 2 => out(o) = sample(0).toByte; out(o + 1) = sample(1).toByte; out(o + 2) = sample(2).toByte; out(o + 3) = 255.toByte
-          case _ => out(o) = sample(0).toByte; out(o + 1) = sample(1).toByte; out(o + 2) = sample(2).toByte; out(o + 3) = sample(3).toByte
+            if colorType == 3 then setPalette(out, o, pal, v)
+            else
+              val g = v * 255 / ((1 << depth) - 1)
+              put(out, o, g, g, g, 255)
+          case 3 => setPalette(out, o, pal, raw(row + x) & 0xff)
+          case 0 =>
+            val g = sample(0)
+            put(out, o, g, g, g, 255)
+          case 4 =>
+            val g = sample(0)
+            put(out, o, g, g, g, sample(1))
+          case 2 => put(out, o, sample(0), sample(1), sample(2), 255)
+          case _ => put(out, o, sample(0), sample(1), sample(2), sample(3))
         x += 1
+      end while
       y += 1
+    end while
     Rgba(width, height, out)
+  end decode
 
   private def setPalette(out: Array[Byte], o: Int, palette: Array[Int], i: Int): Unit =
     if i >= palette.length then throw DecodeError("Color index out of the palette")
     val c = palette(i)
-    out(o) = (c >>> 24).toByte; out(o + 1) = (c >>> 16).toByte; out(o + 2) = (c >>> 8).toByte; out(o + 3) = c.toByte
+    put(out, o, c >>> 24, c >>> 16, c >>> 8, c)
+
+  /** Writes one RGBA pixel at offset o. Each component keeps its lowest 8 bits */
+  private def put(out: Array[Byte], o: Int, r: Int, g: Int, b: Int, a: Int): Unit =
+    out(o) = r.toByte
+    out(o + 1) = g.toByte
+    out(o + 2) = b.toByte
+    out(o + 3) = a.toByte
 
   /** Reverses the per-row filters (none, sub, up, average, Paeth). Modifies raw in place */
   private def unfilter(raw: Array[Byte], height: Int, rowBytes: Int, bpp: Int): Unit =
@@ -145,3 +169,6 @@ object Png:
         raw(at) = ((raw(at) & 0xff) + add).toByte
         i += 1
       y += 1
+    end while
+  end unfilter
+end Png

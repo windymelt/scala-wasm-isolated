@@ -1,0 +1,11 @@
+version = "0.4.4"
+dialect = "scala3"
+max-column = 120
+
+# Each file follows the nearest .scruff.toml: exports/ and sbt-plugin/ have their own, for Scala 2.
+# The sbt build definitions and the scripted test builds are excluded.
+exclude-paths = [
+  "glob:**.sbt",
+  "glob:**/src/sbt-test/**",
+  "glob:**/target/**",
+]

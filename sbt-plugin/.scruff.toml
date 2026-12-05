@@ -1,0 +1,9 @@
+version = "0.4.4"
+# Scala 2 sources (2.13 for exports, 2.12 for the sbt plugin)
+dialect = "scala213"
+max-column = 120
+
+exclude-paths = [
+  "glob:**/src/sbt-test/**",
+  "glob:**/target/**",
+]

@@ -5,6 +5,7 @@ import wasmisolated.*
 
 def helper(x: Int): Int = x + 1
 
+
 /** A type with neither a borer Encoder nor a Decoder */
 final class Secret(val value: Int)
 

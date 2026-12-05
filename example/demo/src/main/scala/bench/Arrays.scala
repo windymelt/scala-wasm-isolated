@@ -4,12 +4,23 @@ import scala.concurrent.duration.*
 import wasmisolated.*
 
 /** Checks passing arrays (sbt "demo/runMain bench.arrays") */
-def revBytes(xs: Array[Byte]): Array[Byte] = wasmIsolated { xs.reverse }
-def revShorts(xs: Array[Short]): Array[Short] = wasmIsolated { xs.reverse }
-def revInts(xs: Array[Int]): Array[Int] = wasmIsolated { xs.reverse }
-def revLongs(xs: Array[Long]): Array[Long] = wasmIsolated { xs.reverse }
-def revFloats(xs: Array[Float]): Array[Float] = wasmIsolated { xs.reverse }
-def revDoubles(xs: Array[Double]): Array[Double] = wasmIsolated { xs.reverse }
+def revBytes(xs: Array[Byte]): Array[Byte] = wasmIsolated:
+  xs.reverse
+
+def revShorts(xs: Array[Short]): Array[Short] = wasmIsolated:
+  xs.reverse
+
+def revInts(xs: Array[Int]): Array[Int] = wasmIsolated:
+  xs.reverse
+
+def revLongs(xs: Array[Long]): Array[Long] = wasmIsolated:
+  xs.reverse
+
+def revFloats(xs: Array[Float]): Array[Float] = wasmIsolated:
+  xs.reverse
+
+def revDoubles(xs: Array[Double]): Array[Double] = wasmIsolated:
+  xs.reverse
 
 /** Captures two arrays and returns a scalar */
 def dot(a: Array[Double], b: Array[Double]): Double =
@@ -22,20 +33,31 @@ def dot(a: Array[Double], b: Array[Double]): Double =
     s
 
 /** Only returns an array created inside Wasm */
-def squares(n: Int): Array[Int] = wasmIsolated { Array.tabulate(n)(i => i * i) }
+def squares(n: Int): Array[Int] = wasmIsolated:
+  Array.tabulate(n)(i => i * i)
 
 /** Only captures an array */
-def sumInts(xs: Array[Int]): Long = wasmIsolated { xs.foldLeft(0L)(_ + _) }
+def sumInts(xs: Array[Int]): Long = wasmIsolated:
+  xs.foldLeft(0L)(_ + _)
 
 @main def arrays(): Unit =
-  given Limits = Limits(timeout = 500.millis, maxHeap = "256MB")
+  given Limits = Limits(
+    timeout = 500.millis,
+    maxHeap = "256MB",
+  )
   def check(label: String, ok: Boolean): Unit = println(s"$label: ${if ok then "match" else "MISMATCH"}")
   check("Array[Byte]", revBytes(Array[Byte](-128, 0, 1, 127)).sameElements(Array[Byte](127, 1, 0, -128)))
   check("Array[Short]", revShorts(Array[Short](-32768, 0, 32767)).sameElements(Array[Short](32767, 0, -32768)))
   check("Array[Int]", revInts(Array(Int.MinValue, 0, Int.MaxValue)).sameElements(Array(Int.MaxValue, 0, Int.MinValue)))
-  check("Array[Long]", revLongs(Array(Long.MinValue, 0L, Long.MaxValue)).sameElements(Array(Long.MaxValue, 0L, Long.MinValue)))
+  check(
+    "Array[Long]",
+    revLongs(Array(Long.MinValue, 0L, Long.MaxValue)).sameElements(Array(Long.MaxValue, 0L, Long.MinValue)),
+  )
   check("Array[Float]", revFloats(Array(-1.5f, 0f, Float.MaxValue)).sameElements(Array(Float.MaxValue, 0f, -1.5f)))
-  check("Array[Double]", revDoubles(Array(-1.5, Double.MinPositiveValue, 1e300)).sameElements(Array(1e300, Double.MinPositiveValue, -1.5)))
+  check(
+    "Array[Double]",
+    revDoubles(Array(-1.5, Double.MinPositiveValue, 1e300)).sameElements(Array(1e300, Double.MinPositiveValue, -1.5)),
+  )
   check("empty array", revInts(Array.empty[Int]).isEmpty)
   println(s"Dot product (two arrays): ${dot(Array(1.0, 2.0, 3.0), Array(4.0, 5.0, 6.0))}")
   val src = Array(1, 2, 3)
@@ -47,4 +69,7 @@ def sumInts(xs: Array[Int]): Long = wasmIsolated { xs.foldLeft(0L)(_ + _) }
     var t = System.nanoTime(); val s = sumInts(xs); val tin = (System.nanoTime() - t) / 1e6
     t = System.nanoTime(); val ys = squares(n); val tout = (System.nanoTime() - t) / 1e6
     t = System.nanoTime(); val zs = revInts(xs); val tboth = (System.nanoTime() - t) / 1e6
-    println(f"n=$n%,d run $round: capture ${tin}%.1f ms / return ${tout}%.1f ms / round trip ${tboth}%.1f ms (check ${s == n.toLong * (n - 1) / 2 && ys(n - 1) == (n - 1) * (n - 1) && zs(0) == n - 1})")
+    println(
+      f"n=$n%,d run $round: capture ${tin}%.1f ms / return ${tout}%.1f ms / round trip ${tboth}%.1f ms (check ${s == n.toLong * (n - 1) / 2 && ys(n - 1) == (n - 1) * (n - 1) && zs(0) == n - 1})"
+    )
+end arrays

@@ -3,8 +3,10 @@ package imaging
 /** An 8-bit RGBA image. 4 bytes per pixel, in rows from the top left */
 final class Rgba(val width: Int, val height: Int, val pixels: Array[Byte])
 
+
 /** The input could not be decoded as an image */
 final class DecodeError(message: String) extends RuntimeException(message)
+
 
 /** Small image operations written without external image libraries */
 object Ops:
@@ -27,8 +29,24 @@ object Ops:
   def boxBlur(img: Rgba, radius: Int): Rgba =
     if radius <= 0 then img
     else
-      val tmp = pass(img.pixels, img.width, img.height, radius, horizontal = true)
-      Rgba(img.width, img.height, pass(tmp, img.width, img.height, radius, horizontal = false))
+      val tmp = pass(
+        img.pixels,
+        img.width,
+        img.height,
+        radius,
+        horizontal = true,
+      )
+      Rgba(
+        img.width,
+        img.height,
+        pass(
+          tmp,
+          img.width,
+          img.height,
+          radius,
+          horizontal = false,
+        ),
+      )
 
   private def pass(src: Array[Byte], w: Int, h: Int, r: Int, horizontal: Boolean): Array[Byte] =
     val dst = new Array[Byte](src.length)
@@ -56,13 +74,20 @@ object Ops:
         c += 1
       line += 1
     dst
+  end pass
+end Ops
+
 
 /** Decodes image bytes, blurs them, converts to grayscale and returns QOI. The format is detected from the first bytes */
 object Convert:
   def grayBlur(input: Array[Byte], radius: Int): Array[Byte] =
     val img =
       if Png.isPng(input) then Png.decode(input)
-      else if input.length >= 4 && input(0) == 'q' && input(1) == 'o' && input(2) == 'i' && input(3) == 'f' then Qoi.decode(input)
+      else if input.length >= 4
+        && input(0) == 'q'
+        && input(1) == 'o'
+        && input(2) == 'i'
+        && input(3) == 'f' then Qoi.decode(input)
       else if input.length >= 2 && input(0) == 'P' then Pnm.decode(input)
       else throw DecodeError("Unknown format")
     Qoi.encode(Ops.grayscale(Ops.boxBlur(img, radius)))

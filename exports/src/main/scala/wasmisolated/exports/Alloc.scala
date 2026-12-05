@@ -2,11 +2,11 @@ package wasmisolated.exports
 
 import scala.scalajs.wasm.annotation.WasmExport
 
-/**
- * Entry points for passing arrays from the JVM to Wasm (used by the wasmIsolated runtime).
+
+/** Entry points for passing arrays from the JVM to Wasm (used by the wasmIsolated runtime).
  *
- * GraalWasm cannot take a JVM int[] directly. The runtime first creates a Wasm array with these functions,
- * writes the elements from the JVM side, and then passes the array to the block's function.
+ *  GraalWasm cannot take a JVM int[] directly. The runtime first creates a Wasm array with these functions,
+ *  writes the elements from the JVM side, and then passes the array to the block's function.
  */
 object Alloc {
   @WasmExport("wasmIsolated_alloc_Byte") def byte(n: Int): Array[Byte] = new Array[Byte](n)

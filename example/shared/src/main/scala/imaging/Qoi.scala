@@ -1,8 +1,7 @@
 package imaging
 
-/**
- * Reads and writes QOI (The Quite OK Image Format, https://qoiformat.org/qoi-specification.pdf),
- * a lossless format that encodes pixels compactly as runs of the previous pixel, differences from it, and so on
+/** Reads and writes QOI (The Quite OK Image Format, https://qoiformat.org/qoi-specification.pdf),
+ *  a lossless format that encodes pixels compactly as runs of the previous pixel, differences from it, and so on
  */
 object Qoi:
   /** Same limit on the pixel count as the reference implementation (qoi.h) */
@@ -21,9 +20,8 @@ object Qoi:
   private def u32(in: Array[Byte], at: Int): Long =
     ((in(at) & 0xffL) << 24) | ((in(at + 1) & 0xffL) << 16) | ((in(at + 2) & 0xffL) << 8) | (in(at + 3) & 0xffL)
 
-  /**
-   * Decodes. The pixel buffer is allocated up front from the width and height in the header (as in the reference implementation).
-   * So even a small file with a large width and height and nothing but runs uses a lot of memory
+  /** Decodes. The pixel buffer is allocated up front from the width and height in the header (as in the reference implementation).
+   *  So even a small file with a large width and height and nothing but runs uses a lot of memory
    */
   def decode(in: Array[Byte]): Rgba =
     if in.length < 14 + Padding then throw DecodeError("Too short for QOI")
@@ -70,11 +68,15 @@ object Qoi:
               b = (b + vg - 8 + (b2 & 0x0f)) & 0xff
             case _ =>
               run = b1 & 0x3f
+        end if
         index(hash(r, g, b, a)) = (r << 24) | (g << 16) | (b << 8) | a
+      end if
       val o = px * 4
       out(o) = r.toByte; out(o + 1) = g.toByte; out(o + 2) = b.toByte; out(o + 3) = a.toByte
       px += 1
+    end while
     Rgba(w.toInt, h.toInt, out)
+  end decode
 
   /** Encodes (4 channels, sRGB) */
   def encode(img: Rgba): Array[Byte] =
@@ -117,7 +119,10 @@ object Qoi:
           else { put(OpRgba); put(r); put(g); put(b); put(a) }
       pr = r; pg = g; pb = b; pa = a
       i += 1
+    end while
     var k = 0
     while k < 7 do { put(0); k += 1 }
     put(1)
     java.util.Arrays.copyOf(out, p)
+  end encode
+end Qoi

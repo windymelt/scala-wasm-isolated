@@ -9,10 +9,27 @@
 inThisBuild(List(
   organization := "dev.capslock",
   homepage := Some(url("https://github.com/windymelt/scala-wasm-isolated")),
-  licenses := List("BSD-3-Clause" -> url("https://opensource.org/license/bsd-3-clause")),
+  licenses := List("BSD-3-Clause" -> url("https://spdx.org/licenses/BSD-3-Clause.html")),
   developers := List(Developer("windymelt", "Windymelt", "windymelt@capslock.dev", url("https://github.com/windymelt"))),
-  scmInfo := Some(ScmInfo(url("https://github.com/windymelt/scala-wasm-isolated"), "scm:git@github.com:windymelt/scala-wasm-isolated.git")),
+  scmInfo := Some(ScmInfo(
+    url("https://github.com/windymelt/scala-wasm-isolated"),
+    "scm:git:https://github.com/windymelt/scala-wasm-isolated.git",
+    Some("scm:git:git@github.com:windymelt/scala-wasm-isolated.git"),
+  )),
+  versionScheme := Some("early-semver"),
+  // scalafix (OrganizeImports) needs SemanticDB and unused-import warnings
+  semanticdbEnabled := true,
+  semanticdbVersion := scalafixSemanticdb.revision, // used only by the Scala 2 projects
 ))
+
+/** scalafix's OrganizeImports removes the imports that the compiler reports as unused */
+lazy val unusedImports = Seq(
+  scalacOptions += (if (scalaBinaryVersion.value == "2.12") "-Ywarn-unused:imports" else "-Wunused:imports"),
+  scalafixConfig := {
+    if (scalaBinaryVersion.value == "3") None
+    else Some((ThisBuild / baseDirectory).value / ".scalafix-scala2.conf")
+  },
+)
 
 /** Scala 3 version for compiling core. Compiling with the LTS lets users on any Scala 3 from the LTS onward use it */
 val scala3Lts = "3.3.7"
@@ -33,6 +50,7 @@ lazy val root = project.in(file("."))
 
 /** The macro and the runtime */
 lazy val core = project
+  .settings(unusedImports)
   .settings(
     name := "scala-wasm-isolated-core",
     scalaVersion := scala3Lts,
@@ -49,6 +67,7 @@ lazy val core = project
 /** Entry points on the Wasm side. Written in Scala 2.13, because Scala 3 does not process @WasmExport */
 lazy val exports = project
   .enablePlugins(ScalaJSPlugin)
+  .settings(unusedImports)
   .settings(
     name := "scala-wasm-isolated-exports",
     scalaVersion := scala213,
@@ -57,6 +76,7 @@ lazy val exports = project
 /** The sbt plugin */
 lazy val plugin = project.in(file("sbt-plugin"))
   .enablePlugins(SbtPlugin)
+  .settings(unusedImports)
   .settings(
     name := "sbt-scala-wasm-isolated",
     addSbtPlugin("org.scala-js" % "sbt-scalajs" % "1.23.0"),
