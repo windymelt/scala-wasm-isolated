@@ -1,5 +1,5 @@
 import scala.concurrent.duration.*
-import wasmisolated.*
+import dev.capslock.wasmisolated.*
 import greeting.Greeting
 import samples.Samples
 

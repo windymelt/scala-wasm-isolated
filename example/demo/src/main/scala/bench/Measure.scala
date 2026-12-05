@@ -1,7 +1,7 @@
 package bench
 
 import scala.concurrent.duration.*
-import wasmisolated.*
+import dev.capslock.wasmisolated.*
 
 /** Measurements (sbt "demo/runMain bench.measure") */
 def fibJvm(k: Long): Long = if k < 2 then k else fibJvm(k - 1) + fibJvm(k - 2)

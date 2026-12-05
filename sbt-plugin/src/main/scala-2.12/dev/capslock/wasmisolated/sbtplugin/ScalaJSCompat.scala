@@ -1,4 +1,4 @@
-package wasmisolated.sbtplugin
+package dev.capslock.wasmisolated.sbtplugin
 
 import org.scalajs.sbtplugin.ScalaJSCrossVersion
 import sbt._

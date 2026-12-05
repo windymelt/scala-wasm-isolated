@@ -1,4 +1,4 @@
-package wasmisolated.exports
+package dev.capslock.wasmisolated.exports
 
 import scala.scalajs.wasm.annotation.WasmExport
 

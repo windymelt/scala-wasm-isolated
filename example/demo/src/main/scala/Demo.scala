@@ -1,5 +1,5 @@
 import scala.concurrent.duration.*
-import wasmisolated.*
+import dev.capslock.wasmisolated.*
 import shop.*
 
 /** 1. Only the block runs as Wasm. The outer n is captured as a value */

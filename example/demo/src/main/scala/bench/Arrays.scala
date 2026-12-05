@@ -1,7 +1,7 @@
 package bench
 
 import scala.concurrent.duration.*
-import wasmisolated.*
+import dev.capslock.wasmisolated.*
 
 /** Checks passing arrays (sbt "demo/runMain bench.arrays") */
 def revBytes(xs: Array[Byte]): Array[Byte] = wasmIsolated:

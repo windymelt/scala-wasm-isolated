@@ -1,7 +1,7 @@
 package bench
 
 import scala.concurrent.duration.*
-import wasmisolated.*
+import dev.capslock.wasmisolated.*
 import shop.*
 
 /** Checks passing values as CBOR (borer) (sbt "demo/runMain bench.cbor") */

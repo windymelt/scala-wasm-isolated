@@ -1,6 +1,6 @@
-package wasmisolated.exports
+package dev.capslock.wasmisolated.exports
 
-import wasmisolated.internal.LongPacking
+import dev.capslock.wasmisolated.internal.LongPacking
 
 import scala.scalajs.wasm.annotation.WasmExport
 

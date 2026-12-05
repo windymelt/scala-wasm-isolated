@@ -1,4 +1,4 @@
-package wasmisolated.internal
+package dev.capslock.wasmisolated.internal
 
 import munit.ScalaCheckSuite
 import org.scalacheck.Prop.forAll

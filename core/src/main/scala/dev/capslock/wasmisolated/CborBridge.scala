@@ -1,4 +1,4 @@
-package wasmisolated
+package dev.capslock.wasmisolated
 
 import io.bullet.borer.{ Cbor, Decoder, Encoder }
 

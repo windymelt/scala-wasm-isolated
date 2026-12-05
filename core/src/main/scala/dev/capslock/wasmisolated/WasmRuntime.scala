@@ -1,8 +1,8 @@
-package wasmisolated
+package dev.capslock.wasmisolated
 
+import dev.capslock.wasmisolated.internal.LongPacking
 import org.graalvm.polyglot.*
 import org.graalvm.polyglot.io.ByteSequence
-import wasmisolated.internal.LongPacking
 
 import java.io.OutputStream
 import java.time.Duration

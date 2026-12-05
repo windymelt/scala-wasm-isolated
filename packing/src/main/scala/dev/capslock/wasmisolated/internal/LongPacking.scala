@@ -1,4 +1,4 @@
-package wasmisolated.internal
+package dev.capslock.wasmisolated.internal
 
 /** Packs arrays of elements smaller than 8 bytes into Array[Long], and unpacks them.
  *
