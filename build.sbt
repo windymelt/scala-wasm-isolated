@@ -1,34 +1,41 @@
-import org.scalajs.linker.interface.ModuleKind
-
-// wasmIsolated { ... } の試作
+// wasm-isolated のライブラリと sbt プラグイン
 //
-//   demo (Scala 3, JVM)      ─ コンパイル時にマクロがブロックのソースを書き出す
-//     ↓
-//   blocks (Scala.js、Scala 3) ─ ブロックを Scala 3 のままコンパイルする
-//     ↓
-//   wasm (Scala.js、Scala 2.13) ─ @WasmExport の窓口をコンパイルし、main.wasm にリンクする
-//     ↓
-//   demo の resources に main.wasm を入れ、実行時に GraalWasm で動かす
+//   core      (JVM、Scala 3)        : wasmIsolated マクロと、main.wasm を GraalWasm で動かす実行時ライブラリ
+//   exports   (Scala.js、Scala 2.13): JVM から Wasm に配列を渡すための @WasmExport の窓口 (Alloc)
+//   plugin    (sbt 1.x)             : 利用者のプロジェクトに、ブロックを main.wasm にリンクする派生プロジェクトを足す
+//
+// 利用例は example/ (別のビルド) にある。
 
-val scala3 = "3.10.1"
-/** Scala.js 側の Scala 3。3.8 以降は標準ライブラリが scala-library 3.x になり、2.13 から読めないので 3.7 系にする */
+inThisBuild(List(
+  organization := "dev.capslock",
+  homepage := Some(url("https://github.com/windymelt/scala-wasm-isolated")),
+  licenses := List("BSD-3-Clause" -> url("https://opensource.org/license/bsd-3-clause")),
+  developers := List(Developer("windymelt", "Windymelt", "windymelt@capslock.dev", url("https://github.com/windymelt"))),
+  scmInfo := Some(ScmInfo(url("https://github.com/windymelt/scala-wasm-isolated"), "scm:git@github.com:windymelt/scala-wasm-isolated.git")),
+))
+
+/** core のコンパイルに使う Scala 3。利用者が LTS 以降のどの Scala 3 からでも使えるよう、LTS でコンパイルする */
+val scala3Lts = "3.3.7"
+/** ブロックをコンパイルする Scala.js 側の Scala 3 の既定値。3.8 以降は標準ライブラリが scala-library 3.x になり、2.13 の窓口から読めないので 3.7 系にする */
 val scala3ForWasm = "3.7.4"
+/** @WasmExport を処理できる Scala 2.13 */
+val scala213 = "2.13.18"
 val graalVersion = "25.6.5.1"
-/** CBOR のコーデック。JVM と Scala.js の両方に出ていて、Scala 3.3 系でビルドされているので 3.7.4 からも読める */
+/** CBOR のコーデック。JVM と Scala.js の両方に出ていて、Scala 3.3 系でビルドされている */
 val borerVersion = "1.19.0"
 
-/** JVM と Wasm の両方でコンパイルするソース (ブロックとやりとりする case class など) */
-lazy val sharedSources = settingKey[File]("JVM と Wasm の両方でコンパイルするソース")
-ThisBuild / sharedSources := (ThisBuild / baseDirectory).value / "shared" / "src" / "main" / "scala"
-
-/** マクロがブロックのソースを書き出す場所。マクロは呼び出し側の <プロジェクト>/target/wasm-blocks に書くので、それに合わせる */
-lazy val blocksDir = settingKey[File]("wasmIsolated のブロックの書き出し先")
-ThisBuild / blocksDir := (LocalProject("demo") / target).value / "wasm-blocks"
+lazy val root = project.in(file("."))
+  .aggregate(core, exports, plugin)
+  .settings(
+    name := "wasm-isolated-root",
+    publish / skip := true,
+  )
 
 /** マクロと実行時ライブラリ */
 lazy val core = project
   .settings(
-    scalaVersion := scala3,
+    name := "wasm-isolated-core",
+    scalaVersion := scala3Lts,
     libraryDependencies ++= Seq(
       "org.graalvm.polyglot" % "polyglot" % graalVersion,
       ("org.graalvm.polyglot" % "wasm" % graalVersion).pomOnly(),
@@ -39,54 +46,38 @@ lazy val core = project
     ),
   )
 
-/** wasmIsolated を使うアプリ */
-lazy val demo = project
-  .dependsOn(core)
-  .settings(
-    scalaVersion := scala3,
-    libraryDependencies += "io.bullet" %% "borer-derivation" % borerVersion,
-    Compile / unmanagedSourceDirectories += sharedSources.value,
-    // wasm プロジェクトがリンクした main.wasm を、クラスパスの wasm-isolated/main.wasm に置く
-    Compile / resourceGenerators += Def.task {
-      val linked = (LocalProject("wasm") / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value / "main.wasm"
-      (LocalProject("wasm") / Compile / fullLinkJS).value
-      val dst = (Compile / resourceManaged).value / "wasm-isolated" / "main.wasm"
-      IO.copyFile(linked, dst)
-      Seq(dst)
-    }.taskValue,
-    Compile / run / mainClass := Some("demo"),
-    fork := true,
-    javaOptions ++= Seq("-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"),
-    outputStrategy := Some(StdoutOutput),
-  )
-
-/** ブロックを Scala 3 のままコンパイルする Scala.js のプロジェクト。ソースはすべてマクロが書き出したもの */
-lazy val blocks = project
+/** Wasm 側の窓口。Scala 3 は @WasmExport を処理しないので Scala 2.13 で書く */
+lazy val exports = project
   .enablePlugins(ScalaJSPlugin)
   .settings(
-    scalaVersion := scala3ForWasm,
-    scalacOptions += "-Wconf:any:s",
-    libraryDependencies ++= Seq(
-      "io.bullet" %%% "borer-core" % borerVersion,
-      "io.bullet" %%% "borer-derivation" % borerVersion,
-    ),
-    Compile / unmanagedSourceDirectories += sharedSources.value,
-    Compile / sourceGenerators += Def.task {
-      (LocalProject("demo") / Compile / compile).value // demo をコンパイルすると、マクロがソースを書き出す
-      (blocksDir.value / "blocks" ** "*.scala").get
-    }.taskValue,
+    name := "wasm-isolated-exports",
+    scalaVersion := scala213,
   )
 
-/** ブロックを @WasmExport で外に出し、main.wasm にリンクする。Scala 3 は @WasmExport を処理しないので Scala 2.13 で書く */
-lazy val wasm = project
-  .enablePlugins(ScalaJSPlugin)
-  .dependsOn(blocks)
+/** sbt プラグイン */
+lazy val plugin = project.in(file("sbt-plugin"))
+  .enablePlugins(SbtPlugin)
   .settings(
-    scalaVersion := "2.13.18",
-    scalacOptions += "-Ytasty-reader", // Scala 3 でコンパイルした blocks を読む
-    scalaJSLinkerConfig ~= (_.withESFeatures(_.withUseWebAssembly(true)).withModuleKind(ModuleKind.WasmModule)),
+    name := "sbt-wasm-isolated",
+    addSbtPlugin("org.scala-js" % "sbt-scalajs" % "1.23.0"),
+    // プラグインが利用者のプロジェクトに足す依存のバージョンを、ビルド時に埋め込む
     Compile / sourceGenerators += Def.task {
-      (LocalProject("demo") / Compile / compile).value
-      (blocksDir.value / "exports" ** "*.scala").get
+      val file = (Compile / sourceManaged).value / "wasmisolated" / "sbtplugin" / "BuildInfo.scala"
+      IO.write(file,
+        s"""|package wasmisolated.sbtplugin
+            |
+            |private[sbtplugin] object BuildInfo {
+            |  val organization = "${organization.value}"
+            |  val version = "${version.value}"
+            |  val borerVersion = "$borerVersion"
+            |  val blocksScalaVersion = "$scala3ForWasm"
+            |  val exportsScalaVersion = "$scala213"
+            |}
+            |""".stripMargin)
+      Seq(file)
     }.taskValue,
+    scriptedLaunchOpts ++= Seq("-Xmx2G", s"-Dplugin.version=${version.value}"),
+    scriptedBufferLog := false,
+    // scripted のテストは、同じバージョンの core と exports を ~/.ivy2/local から読む
+    scriptedDependencies := scriptedDependencies.dependsOn(core / publishLocal, exports / publishLocal).value,
   )
