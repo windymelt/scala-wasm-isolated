@@ -1,7 +1,8 @@
 // Libraries and sbt plugin of scala-wasm-isolated
 //
 //   core      (JVM, Scala 3)        : the wasmIsolated macro and the runtime that runs main.wasm on GraalWasm
-//   exports   (Scala.js, Scala 2.13): @WasmExport entry points for passing arrays from the JVM to Wasm (Alloc)
+//   exports   (Scala.js, Scala 2.13): @WasmExport entry points for passing arrays between the JVM and Wasm (Alloc, Batch)
+//   packing/  (source only)         : packing of arrays into Array[Long], compiled by both core and exports
 //   plugin    (sbt 1.x and 2.x)     : adds derived projects that link the blocks into main.wasm to the user's project
 //
 // An example application is in example/ (a separate build).
@@ -37,6 +38,10 @@ val scala3Lts = "3.3.9"
 val scala3ForWasm = "3.7.4"
 /** Scala 2.13 version that processes @WasmExport */
 val scala213 = "2.13.18"
+/** Packing of arrays into Array[Long], compiled by both core and exports (see LongPacking) */
+lazy val packingSources = Compile / unmanagedSourceDirectories +=
+  (ThisBuild / baseDirectory).value / "packing" / "src" / "main" / "scala"
+
 /** Scala versions of sbt 2.x and sbt 1.x, which compile the plugin */
 val scala3ForSbt2 = "3.9.0"
 val scala212 = "2.12.20"
@@ -58,6 +63,7 @@ lazy val core = project
   .settings(
     name := "scala-wasm-isolated-core",
     scalaVersion := scala3Lts,
+    packingSources,
     libraryDependencies ++= Seq(
       "org.graalvm.polyglot" % "polyglot" % graalVersion,
       ("org.graalvm.polyglot" % "wasm" % graalVersion).pomOnly(),
@@ -65,6 +71,7 @@ lazy val core = project
       ("org.graalvm.polyglot" % "wasm-isolate-community" % graalVersion).pomOnly(),
       // Values that are neither numbers nor arrays of numbers cross the boundary as CBOR bytes
       "io.bullet" %% "borer-core" % borerVersion,
+      "org.scalameta" %% "munit-scalacheck" % "1.3.1" % Test,
     ),
   )
 
@@ -75,6 +82,7 @@ lazy val exports = project
   .settings(
     name := "scala-wasm-isolated-exports",
     scalaVersion := scala213,
+    packingSources,
   )
 
 /** The sbt plugin. Cross-built for sbt 1.x (Scala 2.12) and sbt 2.x (Scala 3) */

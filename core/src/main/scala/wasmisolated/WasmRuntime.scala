@@ -2,6 +2,7 @@ package wasmisolated
 
 import org.graalvm.polyglot.*
 import org.graalvm.polyglot.io.ByteSequence
+import wasmisolated.internal.LongPacking
 
 import java.io.OutputStream
 import java.time.Duration
@@ -70,9 +71,9 @@ object WasmRuntime:
       cached = Some(i)
       i
 
-  /** Converts a JVM array into a Wasm array. GraalWasm cannot take a JVM int[] directly, so this creates
-   *  an array on the Wasm side with wasmIsolated_alloc_* in main.wasm and writes the elements one by one
-   *  (about 1 µs per element)
+  /** Converts a JVM array into a Wasm array. GraalWasm cannot take a JVM int[] directly, so this creates an array
+   *  on the Wasm side with wasmIsolated_alloc_* and writes the elements one by one. Arrays of elements smaller than
+   *  8 bytes are written as an Array[Long] (see LongPacking) and unpacked on the Wasm side with wasmIsolated_unpack_*
    */
   private def toWasm(exports: Value, arg: Any): AnyRef =
     def fill(elem: String, n: Int)(at: Int => AnyRef): Value =
@@ -80,18 +81,36 @@ object WasmRuntime:
       var i = 0
       while i < n do { w.setArrayElement(i, at(i)); i += 1 }
       w
+    def packed(elem: String, n: Int, longs: Array[Long]): Value =
+      val w = fill("Long", longs.length)(i => Long.box(longs(i)))
+      exports.getMember(s"wasmIsolated_unpack_$elem").execute(w, Int.box(n))
     arg match
-      case xs: Array[Byte]   => fill("Byte", xs.length)(i => Byte.box(xs(i)))
-      case xs: Array[Short]  => fill("Short", xs.length)(i => Short.box(xs(i)))
-      case xs: Array[Int]    => fill("Int", xs.length)(i => Int.box(xs(i)))
+      case xs: Array[Byte]   => packed("Byte", xs.length, LongPacking.packBytes(xs))
+      case xs: Array[Short]  => packed("Short", xs.length, LongPacking.packShorts(xs))
+      case xs: Array[Int]    => packed("Int", xs.length, LongPacking.packInts(xs))
       case xs: Array[Long]   => fill("Long", xs.length)(i => Long.box(xs(i)))
-      case xs: Array[Float]  => fill("Float", xs.length)(i => Float.box(xs(i)))
+      case xs: Array[Float]  => packed("Float", xs.length, LongPacking.packFloats(xs))
       case xs: Array[Double] => fill("Double", xs.length)(i => Double.box(xs(i)))
       case x                 => x.asInstanceOf[AnyRef]
 
-  /** Copies a Wasm array returned by a block into a JVM array (also element by element) */
+  /** Exports of the instance that is running call (read runs inside call) */
+  private var currentExports: Option[Value] = None
+
+  /** Copies a Wasm array returned by a block into a JVM array. Arrays of elements smaller than 8 bytes are packed
+   *  into an Array[Long] with wasmIsolated_pack_* on the Wasm side, read, and unpacked (see LongPacking)
+   */
   def readArray[A](using ct: scala.reflect.ClassTag[A]): Value => Array[A] =
-    v => v.as(ct.wrap.runtimeClass.asInstanceOf[Class[Array[A]]])
+    def longs(elem: String, v: Value): Array[Long] =
+      val exports = currentExports.getOrElse(throw new IllegalStateException("readArray runs only inside call"))
+      exports.getMember(s"wasmIsolated_pack_$elem").execute(v).as(classOf[Array[Long]])
+    def size(v: Value): Int = v.getArraySize.toInt
+    val f: Value => Array[?] = ct.runtimeClass match
+      case java.lang.Byte.TYPE    => v => LongPacking.unpackBytes(longs("Byte", v), size(v))
+      case java.lang.Short.TYPE   => v => LongPacking.unpackShorts(longs("Short", v), size(v))
+      case java.lang.Integer.TYPE => v => LongPacking.unpackInts(longs("Int", v), size(v))
+      case java.lang.Float.TYPE   => v => LongPacking.unpackFloats(longs("Float", v), size(v))
+      case _                      => v => v.as(ct.wrap.runtimeClass.asInstanceOf[Class[Array[A]]])
+    f.asInstanceOf[Value => Array[A]]
 
   /** Calls the exported function name and converts its result with read (which must run before the context is closed) */
   def call[T](name: String, limits: Limits, args: Any*)(read: Value => T): T =
@@ -113,6 +132,7 @@ object WasmRuntime:
         )
         val result = f.execute(wasmArgs*)
         timer.foreach(_.cancel(false))
+        currentExports = Some(inst.exports)
         read(result)
       catch
         case e: PolyglotException =>
