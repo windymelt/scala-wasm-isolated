@@ -4,12 +4,12 @@ import wasmisolated.internal.LongPacking
 
 import scala.scalajs.wasm.annotation.WasmExport
 
-/**
- * Entry points for passing arrays of elements smaller than 8 bytes (used by the wasmIsolated runtime).
+
+/** Entry points for passing arrays of elements smaller than 8 bytes (used by the wasmIsolated runtime).
  *
- * The runtime moves these arrays across the heap boundary as Array[Long] (see LongPacking).
- * `wasmIsolated_unpack_*` turns an Array[Long] written by the JVM into an array of the element type,
- * and `wasmIsolated_pack_*` turns an array of the element type into an Array[Long] for the JVM to read.
+ *  The runtime moves these arrays across the heap boundary as Array[Long] (see LongPacking).
+ *  `wasmIsolated_unpack_*` turns an Array[Long] written by the JVM into an array of the element type,
+ *  and `wasmIsolated_pack_*` turns an array of the element type into an Array[Long] for the JVM to read.
  */
 object Batch {
 

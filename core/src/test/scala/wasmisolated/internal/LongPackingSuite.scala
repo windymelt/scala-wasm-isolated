@@ -6,6 +6,7 @@ import org.scalacheck.{ Arbitrary, Gen }
 
 import java.nio.{ ByteBuffer, ByteOrder }
 
+
 /** Checks LongPacking against java.nio.ByteBuffer, which defines the layout independently of LongPacking:
  *  the elements written little-endian one after another, read back as little-endian Longs, padded with zeros.
  *  Checking pack and unpack separately against ByteBuffer catches mistakes that a round trip alone would hide,
@@ -25,8 +26,9 @@ class LongPackingSuite extends ScalaCheckSuite:
     out
 
   /** Arrays of every length from 0, so that every remainder modulo the elements per Long appears */
-  private def arrays[A: scala.reflect.ClassTag](elem: Gen[A]): Gen[Array[A]] =
-    Gen.sized(s => Gen.choose(0, s.max(0)).flatMap(n => Gen.listOfN(n, elem))).map(_.toArray)
+  private def arrays[A: scala.reflect.ClassTag](elem: Gen[A]): Gen[Array[A]] = Gen
+    .sized(s => Gen.choose(0, s.max(0)).flatMap(n => Gen.listOfN(n, elem)))
+    .map(_.toArray)
 
   private val bytes = arrays(Arbitrary.arbitrary[Byte])
   private val shorts = arrays(Arbitrary.arbitrary[Short])
@@ -80,7 +82,11 @@ class LongPackingSuite extends ScalaCheckSuite:
 
   property("pack uses the smallest number of Longs that holds the elements"):
     forAll(Gen.choose(0, 1000)): n =>
-      LongPacking.longsForBytes(n) * 8 >= n && (LongPacking.longsForBytes(n) - 1) * 8 < n &&
-      LongPacking.longsForShorts(n) * 4 >= n && (LongPacking.longsForShorts(n) - 1) * 4 < n &&
-      LongPacking.longsForInts(n) * 2 >= n && (LongPacking.longsForInts(n) - 1) * 2 < n &&
-      LongPacking.longsForFloats(n) == LongPacking.longsForInts(n)
+      LongPacking.longsForBytes(n) * 8 >= n
+        && (LongPacking.longsForBytes(n) - 1) * 8 < n
+        && LongPacking.longsForShorts(n) * 4 >= n
+        && (LongPacking.longsForShorts(n) - 1) * 4 < n
+        && LongPacking.longsForInts(n) * 2 >= n
+        && (LongPacking.longsForInts(n) - 1) * 2 < n
+        && LongPacking.longsForFloats(n) == LongPacking.longsForInts(n)
+end LongPackingSuite

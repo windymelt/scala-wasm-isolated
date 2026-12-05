@@ -1,18 +1,17 @@
 package wasmisolated.internal
 
-/**
- * Packs arrays of elements smaller than 8 bytes into Array[Long], and unpacks them.
+/** Packs arrays of elements smaller than 8 bytes into Array[Long], and unpacks them.
  *
- * With a separate heap (SandboxPolicy.ISOLATED), every element that the JVM reads from or writes to a Wasm array
- * crosses the heap boundary, at about the same cost whatever the size of the element. So arrays of Byte, Short,
- * Int and Float cross the boundary as Array[Long], with several elements in each Long.
+ *  With a separate heap (SandboxPolicy.ISOLATED), every element that the JVM reads from or writes to a Wasm array
+ *  crosses the heap boundary, at about the same cost whatever the size of the element. So arrays of Byte, Short,
+ *  Int and Float cross the boundary as Array[Long], with several elements in each Long.
  *
- * Element p is stored in Long p / k (k elements per Long), at bit offset (p % k) * (bits of the element), that is,
- * little-endian. The last Long holds zeros after the last element. Float is stored as its raw bits
- * (floatToRawIntBits), so every bit pattern, NaN included, is kept.
+ *  Element p is stored in Long p / k (k elements per Long), at bit offset (p % k) * (bits of the element), that is,
+ *  little-endian. The last Long holds zeros after the last element. Float is stored as its raw bits
+ *  (floatToRawIntBits), so every bit pattern, NaN included, is kept.
  *
- * This file is compiled both by core (Scala 3, on the JVM) and by exports (Scala 2.13, into Wasm), so that
- * both sides of the boundary use the same code.
+ *  This file is compiled both by core (Scala 3, on the JVM) and by exports (Scala 2.13, into Wasm), so that
+ *  both sides of the boundary use the same code.
  */
 object LongPacking {
 
