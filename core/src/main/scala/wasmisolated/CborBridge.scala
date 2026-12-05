@@ -1,6 +1,7 @@
 package wasmisolated
 
-import io.bullet.borer.{Cbor, Decoder, Encoder}
+import io.bullet.borer.{ Cbor, Decoder, Encoder }
+
 
 /** Values that are neither numbers nor arrays of numbers cross the Wasm boundary as CBOR bytes encoded with borer (used by the macro) */
 object CborBridge:

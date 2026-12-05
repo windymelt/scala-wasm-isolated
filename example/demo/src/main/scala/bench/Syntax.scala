@@ -12,7 +12,7 @@ def shapes(scale: Double): Double =
 
     extension (s: Shape)
       def area: Double = s match
-        case Circle(r) => 3.0 * r * r
+        case Circle(r)  => 3.0 * r * r
         case Rect(w, h) => w * h
 
     val all = List(Circle(scale), Rect(scale, 2 * scale))

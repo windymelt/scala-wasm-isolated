@@ -1,11 +1,10 @@
 package imaging
 
-/**
- * Reads and writes PGM (P5) and PPM (P6). The header is text, and the pixels are uncompressed bytes
+/** Reads and writes PGM (P5) and PPM (P6). The header is text, and the pixels are uncompressed bytes
  *
- * Note: for this experiment, the header parser (headerFields) contains a deliberate bug.
- * It is a kind of bug common in image decoders: the parser does not advance on end of file or an unexpected character,
- * so a file with a truncated header causes an infinite loop
+ *  Note: for this experiment, the header parser (headerFields) contains a deliberate bug.
+ *  It is a kind of bug common in image decoders: the parser does not advance on end of file or an unexpected character,
+ *  so a file with a truncated header causes an infinite loop
  */
 object Pnm:
 
@@ -50,6 +49,7 @@ object Pnm:
         fields(n) = v
         n += 1
     (fields, p + 1) // The pixels start after the single whitespace following the maximum value
+  end headerFields
 
   /** Writes PPM (P6). Alpha is discarded */
   def encodePpm(img: Rgba): Array[Byte] =
@@ -63,3 +63,4 @@ object Pnm:
       out(header.length + i * 3 + 2) = img.pixels(i * 4 + 2)
       i += 1
     out
+end Pnm

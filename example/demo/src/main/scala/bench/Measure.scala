@@ -6,21 +6,21 @@ import wasmisolated.*
 /** Measurements (sbt "demo/runMain bench.measure") */
 def fibJvm(k: Long): Long = if k < 2 then k else fibJvm(k - 1) + fibJvm(k - 2)
 
-def fibWasm(n: Long): Long =
-  wasmIsolated {
-    def fib(k: Long): Long = if (k < 2) k else fib(k - 1) + fib(k - 2)
-    fib(n)
-  }
+def fibWasm(n: Long): Long = wasmIsolated:
+  def fib(k: Long): Long = if k < 2 then k else fib(k - 1) + fib(k - 2)
+  fib(n)
 
-def add(a: Int, b: Int): Int = wasmIsolated { a + b }
+def add(a: Int, b: Int): Int = wasmIsolated:
+  a + b
 
 def spinFor(limit: FiniteDuration): Long =
-  given Limits = Limits(timeout = limit)
-  wasmIsolated {
+  given Limits = Limits(
+    timeout = limit
+  )
+  wasmIsolated:
     var i = 0L
-    while (i >= 0) i = (i + 1) % 1000
+    while i >= 0 do i = (i + 1) % 1000
     i
-  }
 
 def ms(t0: Long): String = f"${(System.nanoTime() - t0) / 1e6}%.1f ms"
 
