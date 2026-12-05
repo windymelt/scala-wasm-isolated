@@ -66,9 +66,7 @@ lazy val core = project
     packingSources,
     libraryDependencies ++= Seq(
       "org.graalvm.polyglot" % "polyglot" % graalVersion,
-      // GraalWasm, and its native image for a separate heap (SandboxPolicy.ISOLATED and UNTRUSTED).
-      // Both are POM-only artifacts that list the jars. Do not mark them pomOnly(): sbt 2 then neither
-      // resolves the jars they list nor writes them as dependencies of the published POM
+      // GraalWasm, and its native image for a separate heap (SandboxPolicy.ISOLATED and UNTRUSTED)
       "org.graalvm.polyglot" % "wasm" % graalVersion,
       "org.graalvm.polyglot" % "wasm-isolate-community" % graalVersion,
       // Values that are neither numbers nor arrays of numbers cross the boundary as CBOR bytes
