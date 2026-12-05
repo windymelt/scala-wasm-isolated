@@ -1,11 +1,11 @@
 package imaging
 
 /**
- * QOI (The Quite OK Image Format, https://qoiformat.org/qoi-specification.pdf) の読み書き。
- * 画素を「直前と同じ画素の繰り返し」「直前との差」などで短く書く、可逆圧縮の形式
+ * Reads and writes QOI (The Quite OK Image Format, https://qoiformat.org/qoi-specification.pdf),
+ * a lossless format that encodes pixels compactly as runs of the previous pixel, differences from it, and so on
  */
 object Qoi:
-  /** 参照実装 (qoi.h) と同じ画素数の上限 */
+  /** Same limit on the pixel count as the reference implementation (qoi.h) */
   val MaxPixels: Long = 400_000_000L
 
   private val OpIndex = 0x00
@@ -22,17 +22,17 @@ object Qoi:
     ((in(at) & 0xffL) << 24) | ((in(at + 1) & 0xffL) << 16) | ((in(at + 2) & 0xffL) << 8) | (in(at + 3) & 0xffL)
 
   /**
-   * 読む。画素の領域はヘッダーの幅と高さから先に確保する (参照実装と同じ)。
-   * そのため、幅と高さだけ大きくて中身は「繰り返し」ばかりの小さなファイルでも、大きなメモリを使う
+   * Decodes. The pixel buffer is allocated up front from the width and height in the header (as in the reference implementation).
+   * So even a small file with a large width and height and nothing but runs uses a lot of memory
    */
   def decode(in: Array[Byte]): Rgba =
-    if in.length < 14 + Padding then throw DecodeError("QOI としては短すぎます")
-    if !(in(0) == 'q' && in(1) == 'o' && in(2) == 'i' && in(3) == 'f') then throw DecodeError("QOI ではありません")
+    if in.length < 14 + Padding then throw DecodeError("Too short for QOI")
+    if !(in(0) == 'q' && in(1) == 'o' && in(2) == 'i' && in(3) == 'f') then throw DecodeError("Not QOI")
     val w = u32(in, 4)
     val h = u32(in, 8)
     val channels = in(12)
-    if w == 0 || h == 0 || w * h > MaxPixels then throw DecodeError("幅か高さがおかしい画像です")
-    if channels != 3 && channels != 4 then throw DecodeError("チャンネル数がおかしい画像です")
+    if w == 0 || h == 0 || w * h > MaxPixels then throw DecodeError("Invalid width or height")
+    if channels != 3 && channels != 4 then throw DecodeError("Invalid number of channels")
     val total = (w * h).toInt
     val out = new Array[Byte](total * 4)
     val index = new Array[Int](64)
@@ -41,7 +41,7 @@ object Qoi:
     val end = in.length - Padding
     var run = 0
     var px = 0
-    def need(k: Int): Unit = if p + k > in.length then throw DecodeError("データが途中で切れています")
+    def need(k: Int): Unit = if p + k > in.length then throw DecodeError("Truncated data")
     while px < total do
       if run > 0 then run -= 1
       else if p < end then
@@ -76,11 +76,11 @@ object Qoi:
       px += 1
     Rgba(w.toInt, h.toInt, out)
 
-  /** 書く (4 チャンネル、sRGB) */
+  /** Encodes (4 channels, sRGB) */
   def encode(img: Rgba): Array[Byte] =
     val px = img.pixels
     val total = img.width * img.height
-    val out = new Array[Byte](14 + total * 5 + Padding) // 最悪でも 1 画素 5 バイト
+    val out = new Array[Byte](14 + total * 5 + Padding) // At most 5 bytes per pixel
     var p = 0
     def put(v: Int): Unit = { out(p) = v.toByte; p += 1 }
     def put32(v: Int): Unit = { put(v >>> 24); put(v >>> 16); put(v >>> 8); put(v) }
@@ -104,7 +104,7 @@ object Qoi:
         else
           index(h) = packed
           if a == pa then
-            val vr = ((r - pr + 128) & 0xff) - 128 // -128..127 に折り返す
+            val vr = ((r - pr + 128) & 0xff) - 128 // Wrap into -128..127
             val vg = ((g - pg + 128) & 0xff) - 128
             val vb = ((b - pb + 128) & 0xff) - 128
             val vgr = vr - vg

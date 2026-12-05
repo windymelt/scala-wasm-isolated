@@ -1,12 +1,12 @@
-"""bench.pngCheck で使う PNG と、ほかの実装で求めた RGBA を作る。
+"""Creates PNGs for bench.pngCheck, along with the RGBA computed by other implementations.
 
     python3 -m pip install pypng pillow
     python3 tools/png_cases.py /tmp/pngcases
     sbt "demo/runMain bench.pngCheck /tmp/pngcases"
 
-- pypng: 色の種類とビット深度の組み合わせをすべて (パレットの tRNS も)
-- Pillow: 行ごとにフィルターを選ぶ PNG (左・上・Paeth が出る)
-- 自前の書き出し: 全行を同じフィルター (なし・左・上・平均・Paeth) にした PNG
+- pypng: every combination of color type and bit depth (including tRNS for palettes)
+- Pillow: PNGs with a filter chosen per row (sub, up and Paeth appear)
+- Our own writer: PNGs with the same filter on every row (none, sub, up, average and Paeth)
 """
 import os, random, struct, sys, zlib
 
@@ -102,4 +102,4 @@ def filter_cases():
 pypng_cases()
 pillow_cases()
 filter_cases()
-print(f"{len(os.listdir(d)) // 2} 組を {d} に書いた")
+print(f"Wrote {len(os.listdir(d)) // 2} cases to {d}")

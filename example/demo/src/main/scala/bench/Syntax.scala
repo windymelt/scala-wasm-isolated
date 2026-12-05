@@ -2,7 +2,7 @@ package bench
 
 import wasmisolated.*
 
-/** Scala 3 の書きかたがブロックの中で使えるか (sbt "demo/runMain bench.syntax") */
+/** Checks that Scala 3 syntax works inside blocks (sbt "demo/runMain bench.syntax") */
 def shapes(scale: Double): Double =
   wasmIsolated:
     enum Shape:
@@ -28,5 +28,5 @@ def collatz(start: Long): Int =
     go(start, 0)
 
 @main def syntax(): Unit =
-  println(s"enum と extension: ${shapes(2.0)}")
-  println(s"collatz(27) の手数: ${collatz(27)}")
+  println(s"enum and extension: ${shapes(2.0)}")
+  println(s"Steps of collatz(27): ${collatz(27)}")

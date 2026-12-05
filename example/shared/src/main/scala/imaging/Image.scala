@@ -1,15 +1,15 @@
 package imaging
 
-/** RGBA 8 bit の画像。1 画素 4 バイトで、左上から行ごとに並ぶ */
+/** An 8-bit RGBA image. 4 bytes per pixel, in rows from the top left */
 final class Rgba(val width: Int, val height: Int, val pixels: Array[Byte])
 
-/** 画像として読めなかった */
+/** The input could not be decoded as an image */
 final class DecodeError(message: String) extends RuntimeException(message)
 
-/** 外部の画像ライブラリを使わずに書いた、小さな画像処理 */
+/** Small image operations written without external image libraries */
 object Ops:
 
-  /** グレースケールにする (ITU-R BT.601 の係数を 256 倍した整数で近似する) */
+  /** Converts to grayscale (approximating the ITU-R BT.601 coefficients with integers scaled by 256) */
   def grayscale(img: Rgba): Rgba =
     val src = img.pixels
     val dst = new Array[Byte](src.length)
@@ -23,7 +23,7 @@ object Ops:
       i += 4
     Rgba(img.width, img.height, dst)
 
-  /** 半径 radius の箱型のぼかし。横と縦に分けてかける。端は端の画素を伸ばして扱う */
+  /** Box blur with the given radius, applied horizontally and then vertically. Edges are extended with the edge pixels */
   def boxBlur(img: Rgba, radius: Int): Rgba =
     if radius <= 0 then img
     else
@@ -39,7 +39,7 @@ object Ops:
     while line < lines do
       var c = 0
       while c < 4 do
-        // 窓の中の合計を、1 画素ずつずらしながら足し引きする
+        // Update the window sum by adding and subtracting one pixel per step
         def at(k: Int): Int =
           val kk = if k < 0 then 0 else if k >= len then len - 1 else k
           val idx = if horizontal then (line * w + kk) * 4 + c else (kk * w + line) * 4 + c
@@ -57,12 +57,12 @@ object Ops:
       line += 1
     dst
 
-/** 画像のバイト列を読み、ぼかしてグレースケールにし、QOI で返す。形式は先頭のバイトで見分ける */
+/** Decodes image bytes, blurs them, converts to grayscale and returns QOI. The format is detected from the first bytes */
 object Convert:
   def grayBlur(input: Array[Byte], radius: Int): Array[Byte] =
     val img =
       if Png.isPng(input) then Png.decode(input)
       else if input.length >= 4 && input(0) == 'q' && input(1) == 'o' && input(2) == 'i' && input(3) == 'f' then Qoi.decode(input)
       else if input.length >= 2 && input(0) == 'P' then Pnm.decode(input)
-      else throw DecodeError("知らない形式です")
+      else throw DecodeError("Unknown format")
     Qoi.encode(Ops.grayscale(Ops.boxBlur(img, radius)))

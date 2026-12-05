@@ -1,9 +1,9 @@
-// wasmIsolated を使うアプリの例
+// An example application using wasmIsolated
 //
-//   demo (Scala 3, JVM) ─ wasmIsolated { ... } を使う
-//   shared              ─ JVM と Wasm の両方でコンパイルするソース (ブロックとやりとりする case class や、ブロックから呼ぶ画像処理)
+//   demo (Scala 3, JVM) - uses wasmIsolated { ... }
+//   shared              - sources compiled for both the JVM and Wasm (case classes exchanged with blocks, and image processing called from blocks)
 //
-// sbt-scala-wasm-isolated が、ブロックを main.wasm にリンクする demo-wasm-blocks と demo-wasm-exports を足す。
+// sbt-scala-wasm-isolated adds demo-wasm-blocks and demo-wasm-exports, which link the blocks into main.wasm.
 
 ThisBuild / scalaVersion := "3.10.1"
 

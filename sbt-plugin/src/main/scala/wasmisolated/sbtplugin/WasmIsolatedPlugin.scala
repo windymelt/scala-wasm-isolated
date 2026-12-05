@@ -8,14 +8,15 @@ import org.scalajs.sbtplugin.{ScalaJSCrossVersion, ScalaJSPlugin}
 import org.scalajs.sbtplugin.ScalaJSPlugin.autoImport._
 
 /**
- * wasmIsolated を使うプロジェクトで有効にするプラグイン。
+ * Enable this plugin on a project that uses wasmIsolated.
  *
- * 有効にしたプロジェクト (ここでは app と呼ぶ) に、次の 2 つの派生プロジェクトを足す。
+ * For the enabled project (called app here), the plugin adds two derived projects:
  *
- *   - app-wasm-blocks  (Scala.js、Scala 3): マクロが書き出したブロックを Scala 3 のままコンパイルする
- *   - app-wasm-exports (Scala.js、Scala 2.13): ブロックを @WasmExport で外に出す窓口をコンパイルし、main.wasm にリンクする
+ *   - app-wasm-blocks  (Scala.js, Scala 3): compiles the blocks written out by the macro, as Scala 3 code
+ *   - app-wasm-exports (Scala.js, Scala 2.13): compiles the @WasmExport entry points for the blocks and links them into main.wasm
  *
- * app には scala-wasm-isolated-core を依存に足し、リンクした main.wasm をクラスパスの wasm-isolated/main.wasm に置く。
+ * The plugin adds scala-wasm-isolated-core to the dependencies of app, and puts the linked main.wasm
+ * at wasm-isolated/main.wasm on its classpath.
  */
 object WasmIsolatedPlugin extends AutoPlugin {
   override def requires = plugins.JvmPlugin
@@ -23,12 +24,12 @@ object WasmIsolatedPlugin extends AutoPlugin {
 
   object autoImport {
     val wasmIsolatedSharedSourceDirectories = settingKey[Seq[File]](
-      "JVM と Wasm の両方でコンパイルするソースのディレクトリ。パスに shared という名前のディレクトリを含める")
-    val wasmIsolatedScalaVersion = settingKey[String]("ブロックをコンパイルする Scala.js 側の Scala 3 のバージョン")
+      "Source directories compiled for both the JVM and Wasm. Their paths must contain a directory named shared")
+    val wasmIsolatedScalaVersion = settingKey[String]("Scala 3 version used to compile the blocks with Scala.js")
     val wasmIsolatedLibraryDependencies = settingKey[Seq[ModuleID]](
-      "ブロックが使うライブラリ。%% で書いたものは Scala.js 用の artifact に解決する")
-    val wasmIsolatedBlocksDirectory = settingKey[File]("マクロがブロックのソースを書き出すディレクトリ")
-    val wasmIsolatedLinkedWasm = taskKey[File]("ブロックをリンクした main.wasm")
+      "Libraries used by the blocks. Dependencies written with %% are resolved to their Scala.js artifacts")
+    val wasmIsolatedBlocksDirectory = settingKey[File]("Directory where the macro writes the sources of the blocks")
+    val wasmIsolatedLinkedWasm = taskKey[File]("main.wasm linked from the blocks")
   }
   import autoImport._
 
@@ -43,7 +44,7 @@ object WasmIsolatedPlugin extends AutoPlugin {
       "io.bullet" %% "borer-core" % BuildInfo.borerVersion,
       "io.bullet" %% "borer-derivation" % BuildInfo.borerVersion,
     ),
-    // マクロは、呼び出し側のソースの祖先にある src ディレクトリの隣の target/wasm-blocks に書き出す
+    // The macro writes to target/wasm-blocks next to the src directory that contains the calling source
     wasmIsolatedBlocksDirectory := baseDirectory.value / "target" / "wasm-blocks",
     Compile / unmanagedSourceDirectories ++= wasmIsolatedSharedSourceDirectories.value,
     wasmIsolatedLinkedWasm := Def.taskDyn {
@@ -60,7 +61,7 @@ object WasmIsolatedPlugin extends AutoPlugin {
     }.taskValue,
   )
 
-  /** %% で書いた依存を、Scala.js 用の artifact (_sjs1_<Scala のバージョン>) に解決する */
+  /** Resolves a dependency written with %% to its Scala.js artifact (_sjs1_<Scala binary version>) */
   private def forScalaJS(m: ModuleID): ModuleID = m.crossVersion match {
     case b: librarymanagement.Binary if b.prefix.isEmpty => m.cross(ScalaJSCrossVersion.binary)
     case _ => m
@@ -74,11 +75,11 @@ object WasmIsolatedPlugin extends AutoPlugin {
       .enablePlugins(ScalaJSPlugin)
       .settings(
         scalaVersion := (app / wasmIsolatedScalaVersion).value,
-        scalacOptions += "-Wconf:any:s", // 生成したソースの警告は、利用者には直せない
+        scalacOptions += "-Wconf:any:s", // Users cannot fix warnings in generated sources
         libraryDependencies ++= (app / wasmIsolatedLibraryDependencies).value.map(forScalaJS),
         Compile / unmanagedSourceDirectories ++= (app / wasmIsolatedSharedSourceDirectories).value,
         Compile / sourceGenerators += Def.task {
-          (app / Compile / compile).value // app をコンパイルすると、マクロがソースを書き出す
+          (app / Compile / compile).value // Compiling app makes the macro write the sources
           ((app / wasmIsolatedBlocksDirectory).value / "blocks" ** "*.scala").get
         }.taskValue,
         publish / skip := true,
@@ -89,7 +90,7 @@ object WasmIsolatedPlugin extends AutoPlugin {
       .dependsOn(blocks)
       .settings(
         scalaVersion := BuildInfo.exportsScalaVersion,
-        scalacOptions += "-Ytasty-reader", // Scala 3 でコンパイルしたブロックを読む
+        scalacOptions += "-Ytasty-reader", // Reads the blocks compiled with Scala 3
         libraryDependencies += (BuildInfo.organization % "scala-wasm-isolated-exports" % BuildInfo.version)
           .cross(ScalaJSCrossVersion.binary),
         scalaJSLinkerConfig ~= (_.withESFeatures(_.withUseWebAssembly(true)).withModuleKind(ModuleKind.WasmModule)),

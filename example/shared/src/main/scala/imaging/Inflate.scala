@@ -1,8 +1,8 @@
 package imaging
 
 /**
- * zlib (RFC 1950) と DEFLATE (RFC 1951) の展開。Scala.js の標準ライブラリには java.util.zip が無いので自前で書く。
- * ハフマン符号は 1 ビットずつ読んで引く (zlib に付属する puff.c と同じやりかた)。速さより短さを取っている
+ * Inflates zlib (RFC 1950) and DEFLATE (RFC 1951). The Scala.js standard library has no java.util.zip, so this is written from scratch.
+ * Huffman codes are decoded one bit at a time (as in puff.c, which comes with zlib), favoring brevity over speed
  */
 object Inflate:
 
@@ -13,7 +13,7 @@ object Inflate:
   private val CodeLengthOrder = Array(16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15)
   private val MaxBits = 15
 
-  /** 符号の長さごとの数と、長さ順に並べた記号 */
+  /** Count of codes per length, and the symbols sorted by code length */
   private final class Huffman(lengths: Array[Int], n: Int):
     val count = new Array[Int](MaxBits + 1)
     val symbol = new Array[Int](n)
@@ -21,12 +21,12 @@ object Inflate:
       var s = 0
       while s < n do { count(lengths(s)) += 1; s += 1 }
       count(0) = 0
-      // 符号が多すぎないか (足りないのは、記号が 1 つだけの距離の符号などで許される)
+      // Check that the code is not oversubscribed (an incomplete code is allowed, e.g. a distance code with a single symbol)
       var left = 1
       var len = 1
       while len <= MaxBits do
         left = (left << 1) - count(len)
-        if left < 0 then throw DecodeError("ハフマン符号がおかしいデータです")
+        if left < 0 then throw DecodeError("Invalid Huffman code")
         len += 1
       val offs = new Array[Int](MaxBits + 2)
       len = 1
@@ -44,23 +44,23 @@ object Inflate:
     Huffman(l, 288)
   private lazy val fixedDist: Huffman = Huffman(Array.fill(30)(5), 30)
 
-  /** 伸びるバイト列。limit を超えて書こうとしたら止める */
+  /** A growable byte buffer. Stops when a write would exceed limit */
   private final class Out(initial: Int, limit: Int):
     var buf = new Array[Byte](initial max 64)
     var size = 0
     def put(b: Int): Unit =
-      if size >= limit then throw DecodeError("展開したデータが想定より長いです")
+      if size >= limit then throw DecodeError("Inflated data is longer than expected")
       if size == buf.length then
         buf = java.util.Arrays.copyOf(buf, (size.toLong * 2).min(limit.toLong).toInt.max(size + 1))
       buf(size) = b.toByte
       size += 1
 
-  /** zlib の形式のデータを展開する。展開後の長さが maxOut を超えたら DecodeError */
+  /** Inflates zlib data. Throws DecodeError if the inflated length exceeds maxOut */
   def zlib(in: Array[Byte], maxOut: Int): Array[Byte] =
-    if in.length < 6 then throw DecodeError("zlib のデータが短すぎます")
+    if in.length < 6 then throw DecodeError("zlib data too short")
     val cmf = in(0) & 0xff
     val flg = in(1) & 0xff
-    if (cmf & 0x0f) != 8 || ((cmf << 8) | flg) % 31 != 0 || (flg & 0x20) != 0 then throw DecodeError("zlib のヘッダーがおかしいです")
+    if (cmf & 0x0f) != 8 || ((cmf << 8) | flg) % 31 != 0 || (flg & 0x20) != 0 then throw DecodeError("Invalid zlib header")
     val r = new Reader(in, 2)
     val out = new Out(in.length * 4 min maxOut, maxOut)
     var last = false
@@ -72,17 +72,17 @@ object Inflate:
         case 2 =>
           val (lit, dist) = dynamic(r)
           codes(r, out, lit, dist)
-        case _ => throw DecodeError("DEFLATE のブロックの種類がおかしいです")
-    // 末尾の Adler-32 を確かめる
+        case _ => throw DecodeError("Invalid DEFLATE block type")
+    // Verify the trailing Adler-32
     val p = r.alignedPos
-    if p + 4 > in.length then throw DecodeError("zlib のデータが途中で切れています")
+    if p + 4 > in.length then throw DecodeError("Truncated zlib data")
     val expected = ((in(p) & 0xffL) << 24) | ((in(p + 1) & 0xffL) << 16) | ((in(p + 2) & 0xffL) << 8) | (in(p + 3) & 0xffL)
     var a = 1L; var b = 0L; var i = 0
     while i < out.size do { a = (a + (out.buf(i) & 0xff)) % 65521; b = (b + a) % 65521; i += 1 }
-    if ((b << 16) | a) != expected then throw DecodeError("zlib のチェックサムが合いません")
+    if ((b << 16) | a) != expected then throw DecodeError("zlib checksum mismatch")
     java.util.Arrays.copyOf(out.buf, out.size)
 
-  /** 下位のビットから読む */
+  /** Reads bits starting from the least significant bit */
   private final class Reader(in: Array[Byte], start: Int):
     private var pos = start
     private var bitBuf = 0
@@ -90,17 +90,17 @@ object Inflate:
     def bits(n: Int): Int =
       var v = bitBuf
       while bitCnt < n do
-        if pos >= in.length then throw DecodeError("DEFLATE のデータが途中で切れています")
+        if pos >= in.length then throw DecodeError("Truncated DEFLATE data")
         v |= (in(pos) & 0xff) << bitCnt
         pos += 1
         bitCnt += 8
       bitBuf = v >>> n
       bitCnt -= n
       v & ((1 << n) - 1)
-    /** 残りのビットを捨てて、次のバイトの位置を返す */
+    /** Discards the remaining bits and returns the offset of the next byte */
     def alignedPos: Int = { bitBuf = 0; bitCnt = 0; pos }
     def byte(): Int =
-      if pos >= in.length then throw DecodeError("DEFLATE のデータが途中で切れています")
+      if pos >= in.length then throw DecodeError("Truncated DEFLATE data")
       val b = in(pos) & 0xff
       pos += 1
       b
@@ -113,13 +113,13 @@ object Inflate:
         if code - c < first then return h.symbol(index + (code - first))
         index += c; first += c; first <<= 1; code <<= 1
         len += 1
-      throw DecodeError("ハフマン符号に無い符号です")
+      throw DecodeError("Code not in the Huffman table")
 
   private def stored(r: Reader, out: Out): Unit =
     r.alignedPos
     val len = r.byte() | (r.byte() << 8)
     val nlen = r.byte() | (r.byte() << 8)
-    if (len ^ 0xffff) != nlen then throw DecodeError("無圧縮のブロックの長さがおかしいです")
+    if (len ^ 0xffff) != nlen then throw DecodeError("Invalid stored block length")
     var i = 0
     while i < len do { out.put(r.byte()); i += 1 }
 
@@ -129,12 +129,12 @@ object Inflate:
       if sym < 256 then out.put(sym)
       else
         val li = sym - 257
-        if li >= 29 then throw DecodeError("長さの記号がおかしいです")
+        if li >= 29 then throw DecodeError("Invalid length symbol")
         val len = LengthBase(li) + r.bits(LengthExtra(li))
         val di = r.decode(dist)
-        if di >= 30 then throw DecodeError("距離の記号がおかしいです")
+        if di >= 30 then throw DecodeError("Invalid distance symbol")
         val d = DistBase(di) + r.bits(DistExtra(di))
-        if d > out.size then throw DecodeError("まだ無いところを指しています")
+        if d > out.size then throw DecodeError("Distance points before the start of the output")
         var k = 0
         while k < len do { out.put(out.buf(out.size - d)); k += 1 }
       sym = r.decode(lit)
@@ -143,7 +143,7 @@ object Inflate:
     val nlen = r.bits(5) + 257
     val ndist = r.bits(5) + 1
     val ncode = r.bits(4) + 4
-    if nlen > 286 || ndist > 30 then throw DecodeError("符号の数がおかしいです")
+    if nlen > 286 || ndist > 30 then throw DecodeError("Invalid number of codes")
     val lengths = new Array[Int](320)
     var i = 0
     while i < ncode do { lengths(CodeLengthOrder(i)) = r.bits(3); i += 1 }
@@ -156,12 +156,12 @@ object Inflate:
       else
         val (v, rep) = sym match
           case 16 =>
-            if i == 0 then throw DecodeError("繰り返す長さがありません")
+            if i == 0 then throw DecodeError("No previous length to repeat")
             (lengths(i - 1), 3 + r.bits(2))
           case 17 => (0, 3 + r.bits(3))
           case _ => (0, 11 + r.bits(7))
-        if i + rep > nlen + ndist then throw DecodeError("符号の長さが多すぎます")
+        if i + rep > nlen + ndist then throw DecodeError("Too many code lengths")
         var k = 0
         while k < rep do { lengths(i) = v; i += 1; k += 1 }
-    if lengths(256) == 0 then throw DecodeError("ブロックの終わりの符号がありません")
+    if lengths(256) == 0 then throw DecodeError("Missing end-of-block code")
     (Huffman(lengths.take(nlen), nlen), Huffman(lengths.slice(nlen, nlen + ndist), ndist))

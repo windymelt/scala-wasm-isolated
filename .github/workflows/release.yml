@@ -1,8 +1,8 @@
-# sbt-ci-release の雛形 (https://github.com/sbt/sbt-ci-release) をもとにしたワークフロー
+# Based on the workflow template of sbt-ci-release (https://github.com/sbt/sbt-ci-release)
 #
-#   main への push: テストのあと、スナップショットを公開する
-#   v で始まるタグの push: テストのあと、そのバージョンを Maven Central に公開する
-#   pull request: テストのみ
+#   push to main: test, then publish a snapshot
+#   push of a tag starting with v: test, then publish that version to Maven Central
+#   pull request: test only
 name: Release
 on:
   push:
@@ -22,7 +22,7 @@ jobs:
           java-version: 21
           cache: sbt
       - uses: sbt/setup-sbt@v1
-      # plugin/scripted は core と exports を publishLocal してから、テスト用のビルドでブロックを実行する
+      # plugin/scripted runs publishLocal for core and exports, then runs blocks in a test build
       - run: sbt compile plugin/scripted
   publish:
     needs: test
@@ -40,7 +40,7 @@ jobs:
       - uses: sbt/setup-sbt@v1
       - run: sbt ci-release
         env:
-          # プロジェクトごとに Scala のバージョンが 1 つずつ決まっているので、+ でクロスビルドしない
+          # Each project has exactly one Scala version, so do not cross-build with +
           CI_RELEASE: publishSigned
           CI_SNAPSHOT_RELEASE: publish
           PGP_PASSPHRASE: ${{ secrets.PGP_PASSPHRASE }}

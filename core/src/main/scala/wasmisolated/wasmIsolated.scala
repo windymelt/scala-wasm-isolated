@@ -6,14 +6,14 @@ import java.security.MessageDigest
 import scala.quoted.*
 
 /**
- * ブロックを WebAssembly にコンパイルし、JVM のヒープとは別の箱 (GraalWasm) の中で実行する。
+ * Compiles the block to WebAssembly and runs it in a sandbox (GraalWasm) separate from the JVM heap.
  *
- * - ブロックの外から持ち込めるのは数値 (Int / Long / Float / Double) の値と、数値の配列 (Array[Byte] から Array[Double] まで)
- * - それ以外の値も、borer の Encoder と Decoder があれば持ち込める (CBOR のバイト列にして渡す)。
- *   その型は JVM と Wasm の両方でコンパイルされている必要がある (パスに shared というディレクトリを含むソースに置く)
- * - 配列や CBOR の値は Wasm の中へ写しが渡る。外の配列の要素を書き換えることはできない
- * - ブロックの中は Scala 3 で書ける (Scala.js の Scala 3.7 でコンパイルする)
- * - 時間とメモリの上限は、文脈にある Limits で決める
+ * - The block can capture numbers (Int / Long / Float / Double) and arrays of numbers (Array[Byte] to Array[Double])
+ * - It can also capture other values that have a borer Encoder and Decoder (passed as CBOR bytes).
+ *   Their types must be compiled for both the JVM and Wasm (put them in sources whose path contains a directory named shared)
+ * - Arrays and CBOR values are copied into Wasm. The block cannot modify the elements of an outer array
+ * - The block is written in Scala 3 (compiled with Scala 3.7 on Scala.js)
+ * - The Limits in the context set the time and memory limits
  */
 inline def wasmIsolated[T](inline body: T)(using limits: Limits): T =
   ${ WasmIsolatedMacro.impl('body, 'limits) }
@@ -27,7 +27,7 @@ private object WasmIsolatedMacro:
       case Inlined(_, _, t) => t
       case t => t
 
-    // Wasm の境界を越えられる型。スカラーは i32 / i64 / f32 / f64 に、配列は Wasm GC の配列になる
+    // Types that can cross the Wasm boundary. Scalars become i32 / i64 / f32 / f64, and arrays become Wasm GC arrays
     val scalars = List("Int" -> TypeRepr.of[Int], "Long" -> TypeRepr.of[Long], "Float" -> TypeRepr.of[Float], "Double" -> TypeRepr.of[Double])
     val arrays = List(
       "Array[Byte]" -> TypeRepr.of[Array[Byte]], "Array[Short]" -> TypeRepr.of[Array[Short]],
@@ -35,13 +35,13 @@ private object WasmIsolatedMacro:
       "Array[Float]" -> TypeRepr.of[Array[Float]], "Array[Double]" -> TypeRepr.of[Array[Double]])
     def typeName(t: TypeRepr): Option[String] = (scalars ++ arrays).collectFirst { case (n, r) if t.widen.dealias =:= r => n }
 
-    /** borer の Encoder と Decoder がある型は、CBOR のバイト列 (Array[Byte]) にして境界を越える */
+    /** Types with a borer Encoder and Decoder cross the boundary as CBOR bytes (Array[Byte]) */
     def hasCodec(t: TypeRepr): Boolean =
       t.asType match
         case '[a] => Expr.summon[io.bullet.borer.Encoder[a]].isDefined && Expr.summon[io.bullet.borer.Decoder[a]].isDefined
     def typeCode(t: TypeRepr): String = t.widen.dealias.show(using Printer.TypeReprCode)
 
-    /** 境界での受け渡し方。Plain は Wasm の型そのまま、Cbor はバイト列にする */
+    /** How a value crosses the boundary. Plain passes the Wasm type as is; Cbor passes bytes */
     enum Pass:
       case Plain(wasmType: String)
       case Cbor(tpe: TypeRepr)
@@ -51,9 +51,9 @@ private object WasmIsolatedMacro:
       val t = TypeRepr.of[T]
       if t =:= TypeRepr.of[Unit] then Plain("Unit")
       else typeName(t).map(Plain(_)).orElse(Option.when(hasCodec(t))(Cbor(t.widen))).getOrElse(
-        report.errorAndAbort(s"ブロックの値の型は、数値・数値の配列・Unit か、borer の Encoder と Decoder がある型にしてください (今は ${t.show})", term.pos))
+        report.errorAndAbort(s"The type of the block must be a number, an array of numbers, Unit, or a type with a borer Encoder and Decoder (found ${t.show})", term.pos))
 
-    // ---- ブロックの中で定義されたもの
+    // ---- Definitions inside the block
     val defined = collection.mutable.Set.empty[Symbol]
     new TreeTraverser:
       override def traverseTree(tree: Tree)(owner: Symbol): Unit =
@@ -64,25 +64,25 @@ private object WasmIsolatedMacro:
         super.traverseTree(tree)(owner)
     .traverseTree(term)(Symbol.spliceOwner)
 
-    /** ブロックの中で定義されたもの (またはその中身) か */
+    /** Whether the symbol is defined inside the block (or is a member of such a definition) */
     def isInside(s: Symbol): Boolean =
       Iterator.iterate(s)(_.maybeOwner).takeWhile(o => !o.isNoSymbol && !o.isPackageDef).exists(defined)
 
-    /** 標準ライブラリ (scala.* と java.lang.*) とコンパイラの組み込み (throw など) は Scala.js 側にもあるので、そのまま使える */
+    /** The standard library (scala.* and java.lang.*) and compiler built-ins (such as throw) also exist on Scala.js, so the block can use them */
     def isStdlib(s: Symbol): Boolean =
       val n = s.fullName
       n.startsWith("scala.") || n.startsWith("java.lang.") || n.startsWith("<special-ops>") || n == "scala" || n == "java"
 
     /**
-     * JVM と Wasm の両方でコンパイルされるソース (パスに shared というディレクトリを含むもの) で定義されたものか。
-     * そこの case class やその関数は、ブロックの中からそのまま使える
+     * Whether the symbol is defined in a source compiled for both the JVM and Wasm (a path containing a directory named shared).
+     * The block can use the case classes and functions defined there
      */
     def isShared(s: Symbol): Boolean =
       val top = Iterator.iterate(s)(_.maybeOwner).takeWhile(o => !o.isNoSymbol && !o.isPackageDef).toList.lastOption
       top.flatMap(_.pos).flatMap(_.sourceFile.getJPath)
         .exists(p => (0 until p.getNameCount).exists(i => p.getName(i).toString == "shared"))
 
-    // ---- ブロックの外から取り込む変数を集め、使えないものはエラーにする
+    // ---- Collect the variables captured from outside the block, and report the ones that cannot be captured
     val captured = collection.mutable.LinkedHashMap.empty[Symbol, Pass]
     var failed = false
     def fail(msg: String, pos: Position): Unit = { report.error(msg, pos); failed = true }
@@ -90,12 +90,12 @@ private object WasmIsolatedMacro:
       override def traverseTree(tree: Tree)(owner: Symbol): Unit =
         tree match
           case t: This if !isInside(t.symbol) =>
-            fail("ブロックの中では this (外のオブジェクト) を使えません", t.pos)
+            fail("A block cannot use this (the outer object)", t.pos)
           case Assign(lhs, _) if lhs.symbol.exists && !isInside(lhs.symbol) =>
-            fail(s"ブロックの外の変数 ${lhs.symbol.name} に代入することはできません", lhs.pos)
-          // xs(i) = v は xs.update(i, v) になる。Wasm には写しが渡るので、書き換えても外の配列は変わらない
+            fail(s"A block cannot assign to the outer variable ${lhs.symbol.name}", lhs.pos)
+          // xs(i) = v becomes xs.update(i, v). Wasm receives a copy, so the update would not change the outer array
           case Apply(sel @ Select(qual: Ident, "update"), _) if !isInside(qual.symbol) && arrays.exists((_, r) => qual.tpe.widen.dealias =:= r) =>
-            fail(s"ブロックの外の配列 ${qual.symbol.name} の要素は書き換えられません (Wasm には写しが渡ります)。ブロックの中で写してから書き換えてください", sel.pos)
+            fail(s"A block cannot update elements of the outer array ${qual.symbol.name} (Wasm receives a copy). Copy it inside the block before updating", sel.pos)
           case id: Ident if id.symbol.isTerm && !id.symbol.isPackageDef && !isInside(id.symbol) && !isStdlib(id.symbol) && !isShared(id.symbol) =>
             val s = id.symbol
             if s.isValDef && !s.flags.is(Flags.Module) then
@@ -103,20 +103,20 @@ private object WasmIsolatedMacro:
                 case Some(t) => captured.getOrElseUpdate(s, Plain(t))
                 case None if captured.contains(s) || hasCodec(id.tpe.widen) => captured.getOrElseUpdate(s, Cbor(id.tpe.widen))
                 case None =>
-                  fail(s"ブロックの外から持ち込めるのは、数値・数値の配列か、borer の Encoder と Decoder がある型の値だけです: ${s.name} の型は ${id.tpe.widen.show}", id.pos)
+                  fail(s"A block can capture only numbers, arrays of numbers, or values of types with a borer Encoder and Decoder: ${s.name} has type ${id.tpe.widen.show}", id.pos)
             else
-              fail(s"ブロックの外の ${s.name} は Wasm の中では使えません。ブロックの中で定義してください", id.pos)
+              fail(s"The outer ${s.name} is not available inside Wasm. Define it inside the block", id.pos)
           case _ =>
         super.traverseTree(tree)(owner)
     .traverseTree(term)(Symbol.spliceOwner)
     if failed then throw new scala.quoted.runtime.StopMacroExpansion
 
-    val code = term.pos.sourceCode.getOrElse(report.errorAndAbort("ブロックのソースを読めません", term.pos))
+    val code = term.pos.sourceCode.getOrElse(report.errorAndAbort("Cannot read the source of the block", term.pos))
 
-    // ---- Scala.js 用のソースを 2 つ書き出す
-    //   blocks/: ブロックを Scala 3 のまま関数にしたもの (Scala.js の Scala 3 でコンパイルする)
-    //   exports/: それを @WasmExport で外に出す窓口 (Scala 3 は @WasmExport を処理しないので Scala 2.13 で書く)
-    // Scala の型で書いた引数 (ハッシュ用) と、Wasm の境界での引数
+    // ---- Write two sources for Scala.js
+    //   blocks/: the block as a Scala 3 function (compiled with Scala 3 on Scala.js)
+    //   exports/: the @WasmExport entry point for it (written in Scala 2.13, because Scala 3 does not process @WasmExport)
+    // Parameters with their Scala types (for the hash) and parameters at the Wasm boundary
     val signature = captured.map {
       case (s, Plain(t)) => s"${s.name}: $t"
       case (s, Cbor(t)) => s"${s.name}: ${typeCode(t)}"
@@ -153,7 +153,7 @@ private object WasmIsolatedMacro:
     val obj = name.capitalize
     val origin = s"${term.pos.sourceFile.name}:${term.pos.startLine + 1}"
     val block =
-      s"""|// $origin の wasmIsolated から生成 (編集しないこと)
+      s"""|// Generated from wasmIsolated at $origin. Do not edit.
           |package wasmisolated.blocks
           |
           |object $obj:
@@ -162,7 +162,7 @@ private object WasmIsolatedMacro:
           |  }
           |""".stripMargin
     val exportSrc =
-      s"""|// $origin の wasmIsolated から生成 (編集しないこと)
+      s"""|// Generated from wasmIsolated at $origin. Do not edit.
           |package wasmisolated.exports
           |
           |import scala.scalajs.wasm.annotation.WasmExport
@@ -173,11 +173,11 @@ private object WasmIsolatedMacro:
           |}
           |""".stripMargin
 
-    // 書き出し先は、呼び出し側のプロジェクトの target/wasm-blocks (src/main/scala/... の src の隣)
+    // The output directory is target/wasm-blocks of the calling project (next to src of src/main/scala/...)
     val outDir = term.pos.sourceFile.getJPath
       .flatMap(p => Iterator.iterate(p.toAbsolutePath)(_.getParent).takeWhile(_ != null).find(_.getFileName.toString == "src"))
       .map(_.getParent.resolve("target").resolve("wasm-blocks"))
-      .getOrElse(report.errorAndAbort("ソースの場所から書き出し先を決められません (src ディレクトリの下に置いてください)"))
+      .getOrElse(report.errorAndAbort("Cannot determine the output directory from the source location (put the source under a src directory)"))
     def write(sub: String, text: String): Unit =
       val file = outDir.resolve(sub).resolve(s"$name.scala")
       Files.createDirectories(file.getParent)
@@ -185,7 +185,7 @@ private object WasmIsolatedMacro:
     write("blocks", block)
     write("exports", exportSrc)
 
-    // ---- 呼び出しに置き換える
+    // ---- Replace the block with a call
     val args = Varargs(captured.toList.map {
       case (s, Plain(_)) => Ref(s).asExpr
       case (s, Cbor(t)) =>

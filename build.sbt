@@ -1,10 +1,10 @@
-// wasm-isolated のライブラリと sbt プラグイン
+// Libraries and sbt plugin of scala-wasm-isolated
 //
-//   core      (JVM、Scala 3)        : wasmIsolated マクロと、main.wasm を GraalWasm で動かす実行時ライブラリ
-//   exports   (Scala.js、Scala 2.13): JVM から Wasm に配列を渡すための @WasmExport の窓口 (Alloc)
-//   plugin    (sbt 1.x)             : 利用者のプロジェクトに、ブロックを main.wasm にリンクする派生プロジェクトを足す
+//   core      (JVM, Scala 3)        : the wasmIsolated macro and the runtime that runs main.wasm on GraalWasm
+//   exports   (Scala.js, Scala 2.13): @WasmExport entry points for passing arrays from the JVM to Wasm (Alloc)
+//   plugin    (sbt 1.x)             : adds derived projects that link the blocks into main.wasm to the user's project
 //
-// 利用例は example/ (別のビルド) にある。
+// An example application is in example/ (a separate build).
 
 inThisBuild(List(
   organization := "dev.capslock",
@@ -14,14 +14,14 @@ inThisBuild(List(
   scmInfo := Some(ScmInfo(url("https://github.com/windymelt/scala-wasm-isolated"), "scm:git@github.com:windymelt/scala-wasm-isolated.git")),
 ))
 
-/** core のコンパイルに使う Scala 3。利用者が LTS 以降のどの Scala 3 からでも使えるよう、LTS でコンパイルする */
+/** Scala 3 version for compiling core. Compiling with the LTS lets users on any Scala 3 from the LTS onward use it */
 val scala3Lts = "3.3.7"
-/** ブロックをコンパイルする Scala.js 側の Scala 3 の既定値。3.8 以降は標準ライブラリが scala-library 3.x になり、2.13 の窓口から読めないので 3.7 系にする */
+/** Default Scala 3 version for compiling the blocks with Scala.js. From 3.8 on, the standard library is scala-library 3.x, which the 2.13 entry points cannot read, so this stays on 3.7 */
 val scala3ForWasm = "3.7.4"
-/** @WasmExport を処理できる Scala 2.13 */
+/** Scala 2.13 version that processes @WasmExport */
 val scala213 = "2.13.18"
 val graalVersion = "25.6.5.1"
-/** CBOR のコーデック。JVM と Scala.js の両方に出ていて、Scala 3.3 系でビルドされている */
+/** CBOR codec. Published for both the JVM and Scala.js, and built with Scala 3.3 */
 val borerVersion = "1.19.0"
 
 lazy val root = project.in(file("."))
@@ -31,7 +31,7 @@ lazy val root = project.in(file("."))
     publish / skip := true,
   )
 
-/** マクロと実行時ライブラリ */
+/** The macro and the runtime */
 lazy val core = project
   .settings(
     name := "scala-wasm-isolated-core",
@@ -39,14 +39,14 @@ lazy val core = project
     libraryDependencies ++= Seq(
       "org.graalvm.polyglot" % "polyglot" % graalVersion,
       ("org.graalvm.polyglot" % "wasm" % graalVersion).pomOnly(),
-      // SandboxPolicy.UNTRUSTED (別ヒープで動かし、JIT も効く) に必要
+      // Required for SandboxPolicy.UNTRUSTED (runs on a separate heap, with JIT compilation)
       ("org.graalvm.polyglot" % "wasm-isolate-community" % graalVersion).pomOnly(),
-      // 数値でも数値の配列でもない値は、CBOR のバイト列にして境界を越える
+      // Values that are neither numbers nor arrays of numbers cross the boundary as CBOR bytes
       "io.bullet" %% "borer-core" % borerVersion,
     ),
   )
 
-/** Wasm 側の窓口。Scala 3 は @WasmExport を処理しないので Scala 2.13 で書く */
+/** Entry points on the Wasm side. Written in Scala 2.13, because Scala 3 does not process @WasmExport */
 lazy val exports = project
   .enablePlugins(ScalaJSPlugin)
   .settings(
@@ -54,13 +54,13 @@ lazy val exports = project
     scalaVersion := scala213,
   )
 
-/** sbt プラグイン */
+/** The sbt plugin */
 lazy val plugin = project.in(file("sbt-plugin"))
   .enablePlugins(SbtPlugin)
   .settings(
     name := "sbt-scala-wasm-isolated",
     addSbtPlugin("org.scala-js" % "sbt-scalajs" % "1.23.0"),
-    // プラグインが利用者のプロジェクトに足す依存のバージョンを、ビルド時に埋め込む
+    // Embed at build time the versions of the dependencies that the plugin adds to the user's project
     Compile / sourceGenerators += Def.task {
       val file = (Compile / sourceManaged).value / "wasmisolated" / "sbtplugin" / "BuildInfo.scala"
       IO.write(file,
@@ -78,6 +78,6 @@ lazy val plugin = project.in(file("sbt-plugin"))
     }.taskValue,
     scriptedLaunchOpts ++= Seq("-Xmx2G", s"-Dplugin.version=${version.value}"),
     scriptedBufferLog := false,
-    // scripted のテストは、同じバージョンの core と exports を ~/.ivy2/local から読む
+    // The scripted tests read core and exports of the same version from ~/.ivy2/local
     scriptedDependencies := scriptedDependencies.dependsOn(core / publishLocal, exports / publishLocal).value,
   )

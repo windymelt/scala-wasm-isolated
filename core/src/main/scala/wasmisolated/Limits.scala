@@ -2,15 +2,15 @@ package wasmisolated
 
 import scala.concurrent.duration.*
 
-/** wasmIsolated のブロック 1 回あたりの上限 */
+/** Limits for a single run of a wasmIsolated block */
 final case class Limits(timeout: FiniteDuration = 2.seconds, maxHeap: String = "64MB")
 
 object Limits:
-  /** 文脈に Limits がなければ、これを使う */
+  /** Used when no Limits is in the context */
   given default: Limits = Limits()
 
-/** ブロックを途中で止めた、または失敗した */
+/** A block was stopped or failed */
 sealed abstract class IsolationFailure(message: String) extends RuntimeException(message)
-final class TimedOut(val limit: FiniteDuration) extends IsolationFailure(s"${limit.toMillis} ms 以内に終わらなかったので止めました")
-final class OutOfMemory(val limit: String) extends IsolationFailure(s"ヒープの上限 $limit を超えたので止めました")
-final class Crashed(detail: String) extends IsolationFailure(s"Wasm の実行が異常終了しました: $detail")
+final class TimedOut(val limit: FiniteDuration) extends IsolationFailure(s"Stopped because it did not finish within ${limit.toMillis} ms")
+final class OutOfMemory(val limit: String) extends IsolationFailure(s"Stopped because it exceeded the heap limit of $limit")
+final class Crashed(detail: String) extends IsolationFailure(s"Wasm execution failed: $detail")

@@ -4,24 +4,24 @@ import scala.concurrent.duration.*
 import wasmisolated.*
 import imaging.*
 
-// 画像処理 (shared/src/main/scala/imaging) を wasmIsolated で隔離して動かす
-//   sbt "demo/runMain bench.images"      動作の確認、細工した画像、計測
-//   sbt "demo/runMain bench.imagesJvm"   比べるために、細工した画像を JVM でそのまま処理する
+// Runs the image processing (shared/src/main/scala/imaging) isolated with wasmIsolated
+//   sbt "demo/runMain bench.images"      checks, crafted images and measurements
+//   sbt "demo/runMain bench.imagesJvm"   for comparison, processes the crafted images directly on the JVM
 
-/** 画像を読み、ぼかしてグレースケールにし、QOI で返す。処理は Wasm の別ヒープの中で動く */
+/** Decodes an image, blurs it, converts it to grayscale and returns QOI. Runs on the separate Wasm heap */
 def grayBlurIsolated(input: Array[Byte], radius: Int)(using Limits): Array[Byte] =
   wasmIsolated { imaging.Convert.grayBlur(input, radius) }
 
-/** 同じ処理を JVM でそのまま動かす */
+/** The same processing, run directly on the JVM */
 def grayBlurJvm(input: Array[Byte], radius: Int): Array[Byte] = Convert.grayBlur(input, radius)
 
-/** 受け渡しだけ (入力を持ち込み、出力と同じ長さの配列を返す) */
+/** Only the transfer (captures the input and returns an array as long as the output) */
 def transferOnly(input: Array[Byte], outLength: Int)(using Limits): Array[Byte] =
   wasmIsolated:
     val n = input.length
     new Array[Byte](outLength)
 
-/** 試しに使う画像 (色の傾きと円) */
+/** A test image (a color gradient and a circle) */
 def sampleImage(w: Int, h: Int): Rgba =
   val px = new Array[Byte](w * h * 4)
   for y <- 0 until h; x <- 0 until w do
@@ -34,12 +34,12 @@ def sampleImage(w: Int, h: Int): Rgba =
     px(o + 3) = 255.toByte
   Rgba(w, h, px)
 
-/** 幅と高さだけが大きい QOI。中身は「直前の画素を 62 回繰り返す」命令が並ぶだけ */
+/** A QOI image with a large width and height whose content is only "repeat the previous pixel 62 times" ops */
 def qoiBomb(w: Int, h: Int, runs: Int): Array[Byte] =
   val header = Array[Byte]('q', 'o', 'i', 'f') ++ java.nio.ByteBuffer.allocate(8).putInt(w).putInt(h).array() ++ Array[Byte](4, 0)
   header ++ Array.fill(runs)(0xfd.toByte) ++ Array[Byte](0, 0, 0, 0, 0, 0, 0, 1)
 
-/** JVM の ImageIO で PNG に書く (試しに使う入力を作るため) */
+/** Encodes PNG with the JVM's ImageIO (to create test inputs) */
 def toPng(img: Rgba): Array[Byte] =
   val bi = new java.awt.image.BufferedImage(img.width, img.height, java.awt.image.BufferedImage.TYPE_INT_ARGB)
   for y <- 0 until img.height; x <- 0 until img.width do
@@ -50,11 +50,11 @@ def toPng(img: Rgba): Array[Byte] =
   javax.imageio.ImageIO.write(bi, "png", out)
   out.toByteArray
 
-/** 真っ黒な w x h のグレースケール PNG。中身は 0 が並ぶだけなので、zlib で 1000 分の 1 ほどに縮む */
+/** An all-black w x h grayscale PNG. The data is all zeros, so zlib compresses it to about 1/1000 */
 def pngBomb(w: Int, h: Int): Array[Byte] =
   val idat = new java.io.ByteArrayOutputStream()
   val z = new java.util.zip.DeflaterOutputStream(idat, new java.util.zip.Deflater(9), 1 << 16)
-  val row = new Array[Byte](w + 1) // 先頭はフィルターの種類 (0 = なし)
+  val row = new Array[Byte](w + 1) // The first byte is the filter type (0 = none)
   for _ <- 0 until h do z.write(row)
   z.close()
   val out = new java.io.ByteArrayOutputStream()
@@ -70,7 +70,7 @@ def pngBomb(w: Int, h: Int): Array[Byte] =
   chunk("IEND", Array.empty)
   out.toByteArray
 
-/** ヘッダーが途中で切れた PPM (Pnm のわざと残したバグで無限ループになる) */
+/** A PPM with a truncated header (loops forever because of the deliberate bug in Pnm) */
 val truncatedPpm: Array[Byte] = "P6\n# made by bench.images\n64 64".getBytes("US-ASCII")
 
 def median(xs: Seq[Double]): Double = xs.sorted.apply(xs.size / 2)
@@ -80,47 +80,47 @@ def timeMs[A](body: => A): (A, Double) =
 @main def images(): Unit =
   given Limits = Limits(timeout = 2.seconds, maxHeap = "64MB")
   def attempt(label: String)(body: => String): Unit =
-    val (r, ms) = timeMs(try body catch case e: IsolationFailure => s"止めた (${e.getMessage})")
+    val (r, ms) = timeMs(try body catch case e: IsolationFailure => s"stopped (${e.getMessage})")
     println(f"$label: $r ($ms%.0f ms)")
 
-  // 1. 普通の画像
+  // 1. Ordinary images
   val img = sampleImage(64, 64)
   val qoi = Qoi.encode(img)
   val ppm = Pnm.encodePpm(img)
-  println(s"QOI の往復で元に戻る: ${Qoi.decode(qoi).pixels.sameElements(img.pixels)}")
-  println(s"64x64 の QOI は ${qoi.length} バイト、PPM は ${ppm.length} バイト")
-  attempt("64x64 の QOI をぼかしてグレースケールに") {
+  println(s"QOI round trip restores the pixels: ${Qoi.decode(qoi).pixels.sameElements(img.pixels)}")
+  println(s"64x64 QOI is ${qoi.length} bytes, PPM is ${ppm.length} bytes")
+  attempt("Blur and grayscale a 64x64 QOI") {
     val out = grayBlurIsolated(qoi, 2)
-    s"${out.length} バイト、JVM で処理した結果と一致: ${out.sameElements(grayBlurJvm(qoi, 2))}"
+    s"${out.length} bytes, matches the JVM result: ${out.sameElements(grayBlurJvm(qoi, 2))}"
   }
   val pngIn = toPng(img)
-  attempt(s"64x64 の PNG (${pngIn.length} バイト) を同じく") {
+  attempt(s"The same for a 64x64 PNG (${pngIn.length} bytes)") {
     val out = grayBlurIsolated(pngIn, 2)
-    s"${out.length} バイト、JVM の結果と一致: ${out.sameElements(grayBlurJvm(pngIn, 2))}"
+    s"${out.length} bytes, matches the JVM result: ${out.sameElements(grayBlurJvm(pngIn, 2))}"
   }
-  attempt("64x64 の PPM を同じく") {
+  attempt("The same for a 64x64 PPM") {
     val out = grayBlurIsolated(ppm, 2)
-    s"${out.length} バイト、JVM の結果と一致: ${out.sameElements(grayBlurJvm(ppm, 2))}"
+    s"${out.length} bytes, matches the JVM result: ${out.sameElements(grayBlurJvm(ppm, 2))}"
   }
 
-  // 2. 細工した画像
+  // 2. Crafted images
   val bomb = qoiBomb(16000, 16000, 64)
-  attempt(s"16000x16000 と書いてある ${bomb.length} バイトの QOI")(s"${grayBlurIsolated(bomb, 2).length} バイト")
-  attempt("そのあとの 64x64 の QOI")(s"${grayBlurIsolated(qoi, 2).length} バイト")
+  attempt(s"A ${bomb.length}-byte QOI declaring 16000x16000")(s"${grayBlurIsolated(bomb, 2).length} bytes")
+  attempt("A 64x64 QOI afterwards")(s"${grayBlurIsolated(qoi, 2).length} bytes")
   val mid = qoiBomb(2000, 2000, 64)
-  attempt(s"2000x2000 と書いてある ${mid.length} バイトの QOI")(s"${grayBlurIsolated(mid, 2).length} バイト")
+  attempt(s"A ${mid.length}-byte QOI declaring 2000x2000")(s"${grayBlurIsolated(mid, 2).length} bytes")
   val bigPng = pngBomb(16000, 16000)
-  attempt(s"展開すると 256 MB になる 16000x16000 の PNG (${bigPng.length} バイト)")(s"${grayBlurIsolated(bigPng, 2).length} バイト")
-  attempt("そのあとの 64x64 の QOI")(s"${grayBlurIsolated(qoi, 2).length} バイト")
+  attempt(s"A 16000x16000 PNG that inflates to 256 MB (${bigPng.length} bytes)")(s"${grayBlurIsolated(bigPng, 2).length} bytes")
+  attempt("A 64x64 QOI afterwards")(s"${grayBlurIsolated(qoi, 2).length} bytes")
   val midPng = pngBomb(2000, 2000)
-  attempt(s"展開すると 4 MB になる 2000x2000 の PNG (${midPng.length} バイト)")(s"${grayBlurIsolated(midPng, 2).length} バイト")
-  attempt("ヘッダーが途中で切れた PPM")(s"${grayBlurIsolated(truncatedPpm, 2).length} バイト")
-  attempt("そのあとの 64x64 の QOI")(s"${grayBlurIsolated(qoi, 2).length} バイト")
+  attempt(s"A 2000x2000 PNG that inflates to 4 MB (${midPng.length} bytes)")(s"${grayBlurIsolated(midPng, 2).length} bytes")
+  attempt("A PPM with a truncated header")(s"${grayBlurIsolated(truncatedPpm, 2).length} bytes")
+  attempt("A 64x64 QOI afterwards")(s"${grayBlurIsolated(qoi, 2).length} bytes")
 
-  // 3. 大きさごとの時間 (JIT が温まってから。各 7 回の中央値)
+  // 3. Time by size (after JIT warm-up; median of 7 runs each)
   for _ <- 1 to 200 do grayBlurJvm(Qoi.encode(sampleImage(64, 64)), 2)
   for _ <- 1 to 20 do grayBlurIsolated(Qoi.encode(sampleImage(64, 64)), 2)
-  println("| 画像 | 入力 | 出力 | JVM | wasmIsolated | うち受け渡し |")
+  println("| Image | Input | Output | JVM | wasmIsolated | Of which transfer |")
   println("|---|---|---|---|---|---|")
   for size <- Seq(16, 32, 64, 128, 256); format <- Seq("QOI", "PNG", "PPM") do
     val src = sampleImage(size, size)
@@ -132,44 +132,44 @@ def timeMs[A](body: => A): (A, Double) =
     val jvm = median((1 to 7).map(_ => timeMs(grayBlurJvm(input, 2))._2))
     val wasm = median((1 to 7).map { _ =>
       val (out, ms) = timeMs(grayBlurIsolated(input, 2))
-      require(out.sameElements(expected), "JVM と結果が違う")
+      require(out.sameElements(expected), "Result differs from the JVM")
       ms
     })
     val transfer = median((1 to 7).map(_ => timeMs(transferOnly(input, expected.length))._2))
     println(f"| ${size}x$size $format | ${input.length}%,d B | ${expected.length}%,d B | $jvm%.2f ms | $wasm%.1f ms | $transfer%.1f ms |")
 
 @main def imagesJvm(): Unit =
-  // 細工した QOI を JVM でそのまま処理する
+  // Process the crafted QOI directly on the JVM
   val rt = Runtime.getRuntime
-  println(f"JVM のヒープの上限: ${rt.maxMemory / 1e6}%.0f MB")
-  val (r, ms) = timeMs(try s"${grayBlurJvm(qoiBomb(16000, 16000, 64), 2).length} バイト" catch case e: OutOfMemoryError => s"OutOfMemoryError (${e.getMessage})")
-  println(f"16000x16000 と書いてある QOI: $r ($ms%.0f ms)")
-  val (r2, ms2) = timeMs(try s"${grayBlurJvm(pngBomb(16000, 16000), 2).length} バイト" catch case e: OutOfMemoryError => s"OutOfMemoryError (${e.getMessage})")
-  println(f"展開すると 256 MB になる 16000x16000 の PNG: $r2 ($ms2%.0f ms)")
-  // ヘッダーが途中で切れた PPM を別のスレッドで処理し、interrupt してみる
+  println(f"JVM heap limit: ${rt.maxMemory / 1e6}%.0f MB")
+  val (r, ms) = timeMs(try s"${grayBlurJvm(qoiBomb(16000, 16000, 64), 2).length} bytes" catch case e: OutOfMemoryError => s"OutOfMemoryError (${e.getMessage})")
+  println(f"QOI declaring 16000x16000: $r ($ms%.0f ms)")
+  val (r2, ms2) = timeMs(try s"${grayBlurJvm(pngBomb(16000, 16000), 2).length} bytes" catch case e: OutOfMemoryError => s"OutOfMemoryError (${e.getMessage})")
+  println(f"16000x16000 PNG that inflates to 256 MB: $r2 ($ms2%.0f ms)")
+  // Process the PPM with a truncated header on another thread, and try interrupting it
   val t = new Thread(() => { grayBlurJvm(truncatedPpm, 2); () })
   t.setDaemon(true)
   t.start()
   Thread.sleep(1000)
   t.interrupt()
   Thread.sleep(1000)
-  println(s"ヘッダーが途中で切れた PPM: interrupt から 1 秒後もスレッドが動いている: ${t.isAlive}")
+  println(s"PPM with a truncated header: thread still running 1 s after interrupt: ${t.isAlive}")
 
-/** ファイルを変換する (sbt "demo/runMain bench.convertFile 入力 出力 [半径]")。入力は QOI か P5/P6 の PNM、出力は QOI */
+/** Converts a file (sbt "demo/runMain bench.convertFile <input> <output> [radius]"). Input is QOI or P5/P6 PNM; output is QOI */
 @main def convertFile(in: String, out: String, radius: Int = 2): Unit =
   given Limits = Limits(timeout = 2.seconds, maxHeap = "64MB")
   val input = java.nio.file.Files.readAllBytes(java.nio.file.Path.of(in))
   val result = grayBlurIsolated(input, radius)
   java.nio.file.Files.write(java.nio.file.Path.of(out), result)
-  println(s"$in (${input.length} バイト) → $out (${result.length} バイト)")
+  println(s"$in (${input.length} bytes) -> $out (${result.length} bytes)")
 
 /**
- * PNG と DEFLATE の読み込みを、別の実装と比べる (sbt "demo/runMain bench.pngCheck ディレクトリ")。
- * ディレクトリの x.png と、別の実装で求めた RGBA の x.rgba を比べ、wasmIsolated の結果が JVM と同じかも確かめる
+ * Compares the PNG and DEFLATE decoders with other implementations (sbt "demo/runMain bench.pngCheck <directory>").
+ * Compares x.png in the directory with x.rgba, the RGBA computed by another implementation, and checks that wasmIsolated gives the same result as the JVM
  */
 @main def pngCheck(dir: String): Unit =
   given Limits = Limits(timeout = 2.seconds, maxHeap = "64MB")
-  // 1. DEFLATE: java.util.zip で縮めたものを自前で展開する
+  // 1. DEFLATE: inflate data compressed with java.util.zip
   val rnd = new scala.util.Random(1)
   var inflateOk = 0; var inflateAll = 0
   for size <- Seq(0, 1, 10, 300, 5000, 70000, 300000); kind <- Seq("random", "text", "zeros");
@@ -185,21 +185,21 @@ def timeMs[A](body: => A): (A, Double) =
     z.write(data); z.close()
     inflateAll += 1
     if Inflate.zlib(out.toByteArray, data.length.max(1)).sameElements(data) then inflateOk += 1
-    else println(s"展開が合わない: $size バイト $kind レベル $level 方式 $strategy")
-  println(s"DEFLATE の展開: $inflateAll 通り中 $inflateOk 通りが一致")
+    else println(s"Inflate mismatch: $size bytes $kind level $level strategy $strategy")
+  println(s"DEFLATE inflate: $inflateOk of $inflateAll cases match")
 
-  // 2. PNG: ほかの実装で書いた PNG と、そこで求めた RGBA
+  // 2. PNG: PNGs written by other implementations, and the RGBA they computed
   val files = java.io.File(dir).listFiles().filter(_.getName.endsWith(".png")).sortBy(_.getName)
   for f <- files do
     val in = java.nio.file.Files.readAllBytes(f.toPath)
     val expected = java.nio.file.Files.readAllBytes(java.nio.file.Path.of(f.getPath.stripSuffix(".png") + ".rgba"))
     val img = Png.decode(in)
     val same = grayBlurIsolated(in, 1).sameElements(grayBlurJvm(in, 1))
-    println(s"${f.getName} (${img.width}x${img.height}): 画素が一致 ${img.pixels.sameElements(expected)}、wasmIsolated と JVM が一致 $same")
+    println(s"${f.getName} (${img.width}x${img.height}): pixels match ${img.pixels.sameElements(expected)}, wasmIsolated matches JVM $same")
 
-  // 3. JVM の ImageIO で書いた PNG (行ごとにフィルターを選ぶ) を、ImageIO で読んだ画素と比べる
+  // 3. Compare PNGs written by the JVM's ImageIO (which picks a filter per row) with the pixels ImageIO reads
   for (label, tpe) <- Seq("ARGB" -> java.awt.image.BufferedImage.TYPE_INT_ARGB, "RGB" -> java.awt.image.BufferedImage.TYPE_3BYTE_BGR,
-                          "パレット" -> java.awt.image.BufferedImage.TYPE_BYTE_INDEXED, "1 ビット" -> java.awt.image.BufferedImage.TYPE_BYTE_BINARY) do
+                          "palette" -> java.awt.image.BufferedImage.TYPE_BYTE_INDEXED, "1-bit" -> java.awt.image.BufferedImage.TYPE_BYTE_BINARY) do
     val bi = new java.awt.image.BufferedImage(97, 61, tpe)
     for y <- 0 until 61; x <- 0 until 97 do
       val a = if tpe == java.awt.image.BufferedImage.TYPE_INT_ARGB then (x * 5 + y) % 256 else 255
@@ -212,4 +212,4 @@ def timeMs[A](body: => A): (A, Double) =
       val o = (y * 97 + x) * 4
       val got = ((img.pixels(o + 3) & 0xff) << 24) | ((img.pixels(o) & 0xff) << 16) | ((img.pixels(o + 1) & 0xff) << 8) | (img.pixels(o + 2) & 0xff)
       if got != bi.getRGB(x, y) then ok = false
-    println(s"ImageIO で書いた $label の PNG (${out.size} バイト): 画素が一致 $ok")
+    println(s"$label PNG written by ImageIO (${out.size} bytes): pixels match $ok")
