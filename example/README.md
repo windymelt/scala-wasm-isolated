@@ -27,6 +27,8 @@ sbt "demo/runMain bench.pngCheck /tmp/pngcases"  # compares the DEFLATE and PNG 
 
 ## Measurements (2026-11-26, 4-core cloud VM, OpenJDK 21.0.13)
 
+The measurements in this section and in *Isolating image processing* were taken before arrays were passed as `Array[Long]`. See *Measurements after packing arrays into `Array[Long]`* for the transfer times after the change.
+
 Output of `sbt demo/run`:
 
 ```
@@ -145,3 +147,60 @@ The blur radius is 2. Each value is the median of 7 runs after JIT warm-up, show
 - PNG is slower than the other formats even on the JVM, because inflating DEFLATE decodes Huffman codes one bit at a time. The difference between wasmIsolated and the transfer is also largest for PNG (about 5-10 ms at 256×256). However, the difference overlaps with the variance, so we cannot attribute it to processing time inside Wasm (unverified).
 - Formats with smaller inputs (QOI and PNG) transfer faster.
 - With PNG included, main.wasm is 547 KB (including borer).
+
+## Measurements after packing arrays into `Array[Long]` (2026-12-06, 18-core machine, GraalVM CE 25.6.5.1, ISOLATED)
+
+Since then, arrays of `Byte`, `Short`, `Int` and `Float` cross the boundary as `Array[Long]`, with 8, 4, 2 and 2 elements packed into each `Long`. This section records the transfer times measured after the change. The machine and the JDK differ from the measurements above, so compare the numbers within this section only. The measurements varied widely between runs, so the tables show ranges.
+
+Passing arrays (`sbt "demo/runMain bench.arrays"`, 2 executions, runs 2 and 3 of each):
+
+| Elements in `Array[Int]` | Capture | Return | Round trip (`xs.reverse`) |
+|---|---|---|---|
+| 1,000 | 2.0-3.8 ms | 1.6-3.4 ms | 6.8-11.6 ms |
+| 100,000 | 76-94 ms | 71-126 ms | 133-156 ms |
+| 1,000,000 | 711-792 ms | 766-879 ms | 1.36-1.59 s |
+
+- Round-tripped values matched for all six types (`Byte` / `Short` / `Int` / `Long` / `Float` / `Double`) and for empty arrays.
+- In a separate measurement on the same machine (`Array[Byte]` of 368,928 bytes and `Array[Int]` of 1,000,000 elements, the median of each execution, 3 executions before and after the change), passing the `Byte` array took 44-67 ms instead of 306-348 ms, and returning it took 47-76 ms instead of 293-353 ms. Passing the `Int` array took 444-665 ms instead of 808-899 ms, and returning it took 513-668 ms instead of 893-1,046 ms.
+
+Passing values as CBOR (`sbt "demo/runMain bench.cbor"`, 2 executions, runs 2 and 3 of each):
+
+| Items in `Order` (CBOR size) | Sum on the JVM | Capture and sum | Round trip of `Order` |
+|---|---|---|---|
+| 10 (378 bytes) | 0.03-0.08 ms | 3.4-4.3 ms | 6.8-9.5 ms |
+| 1,000 (35,928 bytes) | 0.40-1.10 ms | 31-114 ms | 43-110 ms |
+| 10,000 (368,928 bytes) | 4.5-7.9 ms | 171-796 ms | 462-981 ms |
+
+Crafted images (`sbt "demo/runMain bench.images"`, `Limits(timeout = 2.seconds, maxHeap = "64MB")`, 3 executions):
+
+| Input | wasmIsolated |
+|---|---|
+| A QOI image (86 bytes) declaring 16000×16000 | Stopped by the memory limit in 33-45 ms |
+| An all-black 16000×16000 grayscale PNG (248,907 bytes; 256 MB inflated) | Stopped by the memory limit in 1,276-1,424 ms |
+| A QOI image of the same kind declaring 2000×2000 (86 bytes) | Did not stop; returned 64,539 bytes in 1,187-1,711 ms |
+| An all-black 2000×2000 PNG (3,958 bytes; 4 MB inflated) | Did not stop; returned 64,539 bytes in 1,176-1,460 ms |
+| A PPM with a truncated header | Stopped by the timeout in 2,009-2,016 ms |
+
+Time by size (`sbt "demo/runMain bench.images"`; the blur radius is 2; each value is the median of 7 runs after JIT warm-up, shown as the range over 3 executions):
+
+| Image | Input | Output | JVM | wasmIsolated | Of which transfer |
+|---|---|---|---|---|---|
+| 16×16 QOI | 715 B | 393 B | 0.04-0.14 ms | 0.4-0.6 ms | 0.4-0.5 ms |
+| 16×16 PNG | 337 B | 393 B | 0.47-0.52 ms | 0.9-1.1 ms | 0.3-0.4 ms |
+| 16×16 PPM | 781 B | 393 B | 0.06-0.07 ms | 0.4-0.7 ms | 0.3-0.5 ms |
+| 32×32 QOI | 2,641 B | 1,205 B | 0.15-0.17 ms | 1.0-1.5 ms | 1.0-2.5 ms |
+| 32×32 PNG | 964 B | 1,205 B | 1.60-3.73 ms | 2.7-4.2 ms | 0.8-1.5 ms |
+| 32×32 PPM | 3,085 B | 1,205 B | 0.20-0.50 ms | 1.4-2.1 ms | 0.9-1.1 ms |
+| 64×64 QOI | 5,525 B | 3,499 B | 0.56-1.03 ms | 2.3-2.8 ms | 1.8-2.1 ms |
+| 64×64 PNG | 3,521 B | 3,499 B | 2.13-2.90 ms | 3.8-5.1 ms | 1.3-1.7 ms |
+| 64×64 PPM | 12,301 B | 3,499 B | 0.66-0.90 ms | 3.3-4.1 ms | 3.0-4.0 ms |
+| 128×128 QOI | 21,874 B | 12,001 B | 3.21-3.91 ms | 20.3-21.2 ms | 7.7-8.3 ms |
+| 128×128 PNG | 14,347 B | 12,001 B | 5.82-8.67 ms | 11.9-13.0 ms | 5.7-6.3 ms |
+| 128×128 PPM | 49,167 B | 12,001 B | 2.69-4.69 ms | 14.0-14.8 ms | 11.7-14.2 ms |
+| 256×256 QOI | 44,538 B | 29,280 B | 3.73-32.15 ms | 22.1-25.3 ms | 13.8-16.6 ms |
+| 256×256 PNG | 59,185 B | 29,280 B | 10.68-22.64 ms | 34.9-40.3 ms | 17.9-24.1 ms |
+| 256×256 PPM | 196,623 B | 29,280 B | 3.47-4.07 ms | 47.9-76.0 ms | 40.5-60.1 ms |
+
+- For every size, the result of wasmIsolated matched the result on the JVM byte for byte.
+- The transfer of the 256×256 PPM (225,903 bytes of input and output) took 40.5-60.1 ms instead of 161.9-166.7 ms in the measurements above. The machines differ, so this comparison is approximate.
+- For each execution, we started a new sbt server and checked that main.wasm contained the export `wasmIsolated_unpack_Byte`, because an sbt server that is already running ignores a different `-DwasmIsolated.version`.
