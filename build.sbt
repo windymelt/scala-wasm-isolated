@@ -78,9 +78,9 @@ lazy val core = projectMatrix.in(file("core"))
     settings = Seq(
       libraryDependencies ++= Seq(
         "org.graalvm.polyglot" % "polyglot" % graalVersion,
-        ("org.graalvm.polyglot" % "wasm" % graalVersion).pomOnly(),
-        // Required for SandboxPolicy.UNTRUSTED (runs on a separate heap, with JIT compilation)
-        ("org.graalvm.polyglot" % "wasm-isolate-community" % graalVersion).pomOnly(),
+        // GraalWasm, and its native image for a separate heap (SandboxPolicy.ISOLATED and UNTRUSTED)
+        "org.graalvm.polyglot" % "wasm" % graalVersion,
+        "org.graalvm.polyglot" % "wasm-isolate-community" % graalVersion,
       ),
     ),
   )
