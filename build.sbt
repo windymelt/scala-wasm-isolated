@@ -66,9 +66,9 @@ lazy val core = project
     packingSources,
     libraryDependencies ++= Seq(
       "org.graalvm.polyglot" % "polyglot" % graalVersion,
-      ("org.graalvm.polyglot" % "wasm" % graalVersion).pomOnly(),
-      // Required for SandboxPolicy.UNTRUSTED (runs on a separate heap, with JIT compilation)
-      ("org.graalvm.polyglot" % "wasm-isolate-community" % graalVersion).pomOnly(),
+      // GraalWasm, and its native image for a separate heap (SandboxPolicy.ISOLATED and UNTRUSTED)
+      "org.graalvm.polyglot" % "wasm" % graalVersion,
+      "org.graalvm.polyglot" % "wasm-isolate-community" % graalVersion,
       // Values that are neither numbers nor arrays of numbers cross the boundary as CBOR bytes
       "io.bullet" %% "borer-core" % borerVersion,
       "org.scalameta" %% "munit-scalacheck" % "1.3.1" % Test,
