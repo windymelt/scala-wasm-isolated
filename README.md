@@ -39,14 +39,10 @@ addSbtPlugin("dev.capslock" % "sbt-scala-wasm-isolated" % "<version>")
 Enable `WasmIsolatedPlugin` on the project that uses `wasmIsolated`.
 
 ```scala
-lazy val app = project
+lazy val app = (project in file("."))
   .enablePlugins(WasmIsolatedPlugin)
   .settings(
-    scalaVersion := "3.10.1",
-    // Directories compiled for both the JVM and Wasm, for passing case classes and other values as CBOR
-    wasmIsolatedSharedSourceDirectories += (ThisBuild / baseDirectory).value / "shared" / "src" / "main" / "scala",
-    libraryDependencies += "io.bullet" %% "borer-derivation" % "1.19.0",
-    fork := true,
+    scalaVersion := "3.7.4"
   )
 ```
 
