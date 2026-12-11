@@ -42,7 +42,7 @@ Enable `WasmIsolatedPlugin` on the project that uses `wasmIsolated`.
 lazy val app = (project in file("."))
   .enablePlugins(WasmIsolatedPlugin)
   .settings(
-    scalaVersion := "3.7.4"
+    scalaVersion := "3.10.1"
   )
 ```
 
