@@ -75,6 +75,15 @@ object WasmRuntime:
       cached = Some(i)
       i
 
+  /** A value returned by a block */
+  type Result = Value
+
+  val readInt: Value => Int = _.asInt()
+  val readLong: Value => Long = _.asLong()
+  val readFloat: Value => Float = _.asFloat()
+  val readDouble: Value => Double = _.asDouble()
+  val readUnit: Value => Unit = _ => ()
+
   /** Converts a JVM array into a Wasm array. GraalWasm cannot take a JVM int[] directly, so this creates an array
    *  on the Wasm side with wasmIsolated_alloc_* and writes the elements one by one. Arrays of elements smaller than
    *  8 bytes are written as an Array[Long] (see LongPacking) and unpacked on the Wasm side with wasmIsolated_unpack_*

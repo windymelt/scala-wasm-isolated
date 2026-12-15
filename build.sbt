@@ -1,6 +1,7 @@
 // Libraries and sbt plugin of scala-wasm-isolated
 //
-//   core      (JVM, Scala 3)        : the wasmIsolated macro and the runtime that runs main.wasm on GraalWasm
+//   core      (JVM and Scala Native, Scala 3): the wasmIsolated macro and the runtime that runs main.wasm
+//                                    (on GraalWasm on the JVM, on Wasmtime on Scala Native)
 //   exports   (Scala.js, Scala 2.13): @WasmExport entry points for passing arrays between the JVM and Wasm (Alloc, Batch)
 //   packing/  (source only)         : packing of arrays into Array[Long], compiled by both core and exports
 //   plugin    (sbt 1.x and 2.x)     : adds derived projects that link the blocks into main.wasm to the user's project
@@ -50,30 +51,40 @@ val graalVersion = "25.6.5.1"
 val borerVersion = "1.19.0"
 
 lazy val root = project.in(file("."))
-  .aggregate(core, exports)
+  .aggregate(core.projectRefs*)
+  .aggregate(exports)
   .aggregate(plugin.projectRefs*)
   .settings(
     name := "scala-wasm-isolated-root",
     publish / skip := true,
   )
 
-/** The macro and the runtime */
-lazy val core = project
+/** The macro and the runtime. The macro and Limits are shared (src/main/scala); WasmRuntime is per platform
+ *  (src/main/scalajvm runs main.wasm on GraalWasm, src/main/scalanative on Wasmtime through its C API)
+ */
+lazy val core = projectMatrix.in(file("core"))
   .settings(unusedImports)
   .settings(
     name := "scala-wasm-isolated-core",
-    scalaVersion := scala3Lts,
     packingSources,
     libraryDependencies ++= Seq(
-      "org.graalvm.polyglot" % "polyglot" % graalVersion,
-      // GraalWasm, and its native image for a separate heap (SandboxPolicy.ISOLATED and UNTRUSTED)
-      "org.graalvm.polyglot" % "wasm" % graalVersion,
-      "org.graalvm.polyglot" % "wasm-isolate-community" % graalVersion,
       // Values that are neither numbers nor arrays of numbers cross the boundary as CBOR bytes
       "io.bullet" %% "borer-core" % borerVersion,
       "org.scalameta" %% "munit-scalacheck" % "1.3.1" % Test,
     ),
   )
+  .jvmPlatform(
+    scalaVersions = Seq(scala3Lts),
+    settings = Seq(
+      libraryDependencies ++= Seq(
+        "org.graalvm.polyglot" % "polyglot" % graalVersion,
+        // GraalWasm, and its native image for a separate heap (SandboxPolicy.ISOLATED and UNTRUSTED)
+        "org.graalvm.polyglot" % "wasm" % graalVersion,
+        "org.graalvm.polyglot" % "wasm-isolate-community" % graalVersion,
+      ),
+    ),
+  )
+  .nativePlatform(scalaVersions = Seq(scala3Lts))
 
 /** Entry points on the Wasm side. Written in Scala 2.13, because Scala 3 does not process @WasmExport */
 lazy val exports = project
@@ -101,6 +112,7 @@ lazy val plugin = projectMatrix.in(file("sbt-plugin"))
       else scalafixConfig.value
     },
     addSbtPlugin("org.scala-js" % "sbt-scalajs" % "1.23.0"),
+    addSbtPlugin("org.scala-native" % "sbt-scala-native" % "0.5.13"),
     addSbtPlugin("com.github.sbt" % "sbt2-compat" % "0.2.0"),
     // The oldest sbt versions the plugin supports (sbt2-compat requires sbt 1.9.0 or later)
     pluginCrossBuild / sbtVersion := (scalaBinaryVersion.value match {
@@ -129,7 +141,11 @@ lazy val plugin = projectMatrix.in(file("sbt-plugin"))
       Seq(file)
     }.taskValue,
     scriptedLaunchOpts ++= Seq("-Xmx2G", s"-Dplugin.version=${version.value}"),
+    // The native test links libwasmtime from the lib directory of Wasmtime's C API release named by WASMTIME_LIB_DIR
+    scriptedLaunchOpts ++= sys.env.get("WASMTIME_LIB_DIR").map(dir => s"-Dwasmtime.lib=$dir").toSeq,
     scriptedBufferLog := false,
     // The scripted tests read core and exports of the same version from ~/.ivy2/local
-    scriptedDependencies := scriptedDependencies.dependsOn(core / publishLocal, exports / publishLocal).value,
+    scriptedDependencies := scriptedDependencies
+      .dependsOn(core.jvm(scala3Lts) / publishLocal, core.native(scala3Lts) / publishLocal, exports / publishLocal)
+      .value,
   )

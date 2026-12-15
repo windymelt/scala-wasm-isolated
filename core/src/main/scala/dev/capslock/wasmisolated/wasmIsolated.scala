@@ -5,7 +5,8 @@ import java.nio.file.Files
 import java.security.MessageDigest
 import scala.quoted.*
 
-/** Compiles the block to WebAssembly and runs it in a sandbox (GraalWasm) separate from the JVM heap.
+/** Compiles the block to WebAssembly and runs it in a sandbox separate from the application's heap
+ *  (GraalWasm on the JVM, Wasmtime on Scala Native).
  *
  *  - The block can capture numbers (Int / Long / Float / Double) and arrays of numbers (Array[Byte] to Array[Double])
  *  - It can also capture other values that have a borer Encoder and Decoder (passed as CBOR bytes).
@@ -242,10 +243,11 @@ private object WasmIsolatedMacro:
             val enc = Expr.summon[io.bullet.borer.Encoder[a]].get
             '{ CborBridge.toBytes[a](${ Ref(s).asExprOf[a] })(using $enc) }
     )
-    val read: Expr[org.graalvm.polyglot.Value => T] = (resultPass match
+    // WasmRuntime.Result is the platform's representation of a returned value (a GraalWasm Value on the JVM)
+    val read: Expr[WasmRuntime.Result => T] = (resultPass match
       case Cbor(_) =>
         val dec = Expr.summon[io.bullet.borer.Decoder[T]].get
-        '{ (v: org.graalvm.polyglot.Value) => CborBridge.fromBytes[T](WasmRuntime.readArray[Byte](v))(using $dec) }
+        '{ (v: WasmRuntime.Result) => CborBridge.fromBytes[T](WasmRuntime.readArray[Byte](v))(using $dec) }
       case Plain(returnType) => returnType match
         case "Array[Byte]"   => '{ WasmRuntime.readArray[Byte] }
         case "Array[Short]"  => '{ WasmRuntime.readArray[Short] }
@@ -253,12 +255,12 @@ private object WasmIsolatedMacro:
         case "Array[Long]"   => '{ WasmRuntime.readArray[Long] }
         case "Array[Float]"  => '{ WasmRuntime.readArray[Float] }
         case "Array[Double]" => '{ WasmRuntime.readArray[Double] }
-        case "Int"           => '{ (v: org.graalvm.polyglot.Value) => v.asInt() }
-        case "Long"          => '{ (v: org.graalvm.polyglot.Value) => v.asLong() }
-        case "Float"         => '{ (v: org.graalvm.polyglot.Value) => v.asFloat() }
-        case "Double"        => '{ (v: org.graalvm.polyglot.Value) => v.asDouble() }
-        case _               => '{ (v: org.graalvm.polyglot.Value) => () }
-    ).asExprOf[org.graalvm.polyglot.Value => T]
+        case "Int"           => '{ WasmRuntime.readInt }
+        case "Long"          => '{ WasmRuntime.readLong }
+        case "Float"         => '{ WasmRuntime.readFloat }
+        case "Double"        => '{ WasmRuntime.readDouble }
+        case _               => '{ WasmRuntime.readUnit }
+    ).asExprOf[WasmRuntime.Result => T]
     '{ WasmRuntime.call(${ Expr(name) }, $limits, $args*)($read) }
   end impl
 end WasmIsolatedMacro
